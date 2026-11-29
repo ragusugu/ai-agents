@@ -40,15 +40,15 @@ class StructuredRequestError(DeskError):
         self.category = category
 
 
-def make_client(*, single_attempt=False, purpose="task", account=None):
+def make_client(*, single_attempt=False, purpose="task", account=None, request_timeout=None):
     selected = selected_account(account, purpose=purpose)
     region = selected.region
     # Extraction uses total_max_attempts=1, so its counters include every request.
     # Existing ask/chat calls keep their previous SDK retry configuration.
     cfg = Config(
         region_name=region,
-        connect_timeout=10,
-        read_timeout=120,
+        connect_timeout=min(10, request_timeout) if request_timeout is not None else 10,
+        read_timeout=request_timeout if request_timeout is not None else 120,
         retries=({"total_max_attempts": 1, "mode": "standard"} if single_attempt else
                  {"max_attempts": 1, "mode": "standard"}),
     )
@@ -284,7 +284,8 @@ def stream_model(client, model, messages, temperature, max_tokens, system_prompt
 
 
 def stream_tool_turn(client, model, messages, max_tokens, system_prompt, *, tool_config,
-                     temperature=None, on_text=None):
+                     temperature=None, on_text=None, deadline_monotonic=None, on_request=None,
+                     model_fields=None):
     """One SDK request, no hidden retry; retain native replay blocks including signatures.
 
     Deliberately separate from the established chat/skill stream contract. Reasoning
@@ -297,12 +298,19 @@ def stream_tool_turn(client, model, messages, max_tokens, system_prompt, *, tool
     stream = None
     observed = False
     blocks = {}
+    usage = None
     try:
+        if deadline_monotonic is not None and time.monotonic() >= deadline_monotonic:
+            raise DeskError('Agent deadline reached before native request.')
+        if on_request is not None: on_request()
         response = client.converse_stream(modelId=model, messages=messages,
-            system=[{"text": system_prompt}], toolConfig=tool_config, inferenceConfig=inference)
+            system=[{"text": system_prompt}], toolConfig=tool_config, inferenceConfig=inference,
+            **({'additionalModelRequestFields': model_fields} if model_fields is not None else {}))
         stream = response['stream']
         blocks, closed, stop, usage = {}, set(), None, None
         for event in stream:
+            if deadline_monotonic is not None and time.monotonic() >= deadline_monotonic:
+                raise DeskError('Agent deadline reached while receiving native response.')
             if stop is not None and any(key in event for key in ('messageStart', 'contentBlockStart', 'contentBlockDelta', 'contentBlockStop')):
                 raise DeskError('Response content arrived after message completion.')
             if any(key.endswith('Exception') for key in event):
@@ -375,6 +383,7 @@ def stream_tool_turn(client, model, messages, max_tokens, system_prompt, *, tool
         return {"message": {"role": "assistant", "content": content}, "usage": usage,
                 "stop": stop, "elapsed_s": time.perf_counter()-started}
     except DeskError as exc:
+        exc.response_usage = usage
         exc.tool_requests = [{'call_id': b['toolUse'].get('toolUseId'), 'tool': b['toolUse'].get('name')}
                              for b in blocks.values() if 'toolUse' in b]
         raise

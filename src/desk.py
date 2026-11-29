@@ -100,6 +100,10 @@ DEFAULT_SAMPLE_SIZE = 15
 
 
 def cmd_ask(args, *, prepared_retrieval=None):
+    if getattr(args, 'agent', False):
+        if prepared_retrieval is not None or getattr(args, 'tools', False) or getattr(args, 'no_rag', False):
+            raise DeskError('--agent cannot be combined with --tools, --no-rag or prepared retrieval.')
+        return cmd_agent_ask(args)
     if getattr(args, "tools", False):
         if prepared_retrieval is not None or getattr(args, "no_rag", False):
             raise DeskError("--tools cannot use prepared retrieval or --no-rag; policy search is an explicit tool.")
@@ -256,6 +260,81 @@ def cmd_tool_ask(args):
     return result
 
 
+def _agent_limits(args, model):
+    from decimal import Decimal, InvalidOperation
+    from agent_loop.limits import Limits
+    try:
+        cost = getattr(args, 'agent_cost_usd', None)
+        prices = None
+        if cost is not None:
+            configured = json.loads(os.environ.get('DESK_AGENT_PRICES_JSON', '{}')).get(model)
+            if configured: prices = {k: Decimal(str(v)) for k, v in configured.items()}
+        return Limits(max_steps=args.agent_steps, seconds=args.agent_seconds, token_budget=args.agent_token_budget,
+            output_tokens=args.agent_output_tokens, cost_budget=Decimal(cost) if cost is not None else None, prices=prices)
+    except (ValueError, TypeError, AttributeError, InvalidOperation) as exc:
+        raise DeskError('Invalid agent limits or model-bound DESK_AGENT_PRICES_JSON configuration.') from exc
+
+
+def _agent_run(question, args, *, client, model, history, emit):
+    from agent_loop.engine import run
+    from agent_loop.tools import AgentBackends, AgentRegistry
+    backend_type = AgentBackends
+    if getattr(args, 'agent_github', False):
+        from agent_loop.github_experiment import GitHubBackends
+        backend_type = GitHubBackends
+    backend = backend_type(fixture_path=getattr(args, 'agent_fixture', None),
+                            outbox=getattr(args, 'agent_outbox', None), db_dir=getattr(args, 'db_dir', None))
+    registry = AgentRegistry(backends=backend)
+    if getattr(args, 'agent_github', False):
+        from agent_loop.github_experiment import enable_github
+        enable_github(registry)
+    if getattr(args, 'agent_todo', False):
+        from agent_loop.todo_experiment import enable_todo
+        enable_todo(registry)
+    model_fields = None
+    if getattr(args, 'agent_thinking', 'provider-default') == 'compact':
+        if 'anthropic.claude-sonnet-5-5' in model:
+            model_fields = {'thinking': {'type': 'between_tools'}, 'output_config': {'effort': 'low'}}
+        elif 'moonshotai.kimi-k3.1' in model:
+            model_fields = {'reasoning_effort': 'none'}
+        else:
+            raise DeskError('Compact agent thinking is supported only for the configured Sonnet 5.5/Kimi K3.1 models; no fallback.')
+    return run(question, client=client, model=model, history=history, registry=registry,
+        limits=_agent_limits(args, model), temperature=args.temperature, on_text=emit, progress=ui.progress_event,
+        **({'model_fields': model_fields} if model_fields is not None else {}))
+
+
+def cmd_agent_ask(args):
+    from agent_loop.engine import partial_text
+    model = get_model(args.model, purpose='task')
+    if not model: raise DeskError('Configure a task model before using --agent.')
+    limits = _agent_limits(args, model)
+    question = ' '.join(args.question) if isinstance(args.question, list) else args.question
+    context = ui.current_conversation()
+    received = False
+    with ui.assistant_stream(notice='Agent draft · steps, sources and final citations checked before saving.') as display:
+        def emit(text):
+            nonlocal received
+            received = True
+            if display is not None: display.write(text)
+            else: print(text, end='', flush=True)
+        result = _agent_run(question, args,
+            client=make_client(single_attempt=True, purpose='task', request_timeout=min(120, limits.seconds)),
+            model=model, history=context['state']['messages'] if context else None, emit=emit)
+        if not result['accepted']:
+            message = partial_text(result)
+            if display is not None: display.failure_notice = message
+            elif received: print()
+            raise DeskError(message)
+        if not received: emit(result['text'])
+        if display is not None: display.stats = response_stats(result['usage'], attempts=result['provider_requests'])
+    if display is None: print()
+    ui.message(f"Agent completed in {result['provider_requests']} step(s). Trace: {result['trace']}", title='Agent trace')
+    for receipt in result.get('draft_receipts', []):
+        ui.message(f"Local draft {receipt['draft_id']} · sent=false · {receipt['file']}", title='Verified local receipt')
+    return result
+
+
 def _session_history_limit(state):
     return state.get("history_limit", int(os.environ.get("DESK_HISTORY_TOKENS", MAX_HISTORY_TOKENS)))
 
@@ -365,7 +444,7 @@ def handle_command(line, state):
             with ui.conversation(state, line):
                 exit_code, result = _dispatch_cli([command.cli_command, *tokens])
             if exit_code == 0 and isinstance(result, dict):
-                if result.get("command") == "ask" and result.get("text"):
+                if result.get("command") == "ask" and result.get("text") and result.get('accepted', True):
                     _record_session_turn(state, line, result["text"], usage=result.get("usage"))
                 elif result.get("command") == "structured-output":
                     budget = max(_session_history_limit(state) * 2, 16000)
@@ -409,6 +488,8 @@ def cmd_chat(args):
             "Please specify it in your .env file or pass --model."
         )
     max_tokens = int(os.environ.get("DESK_MAX_TOKENS", DEFAULT_CHAT_MAX_TOKENS))
+    agent_mode = getattr(args, 'agent', False)
+    agent_limits = _agent_limits(args, model) if agent_mode else None
     history_limit = int(os.environ.get("DESK_HISTORY_TOKENS", MAX_HISTORY_TOKENS))
     client = None  # Local slash commands do not need AWS access.
     # Everything the chat remembers lives here; /save and /load read and write it.
@@ -466,7 +547,8 @@ def cmd_chat(args):
             received = False
             try:
                 if client is None:
-                    client = make_client(single_attempt=True, purpose="chat")
+                    client = (make_client(single_attempt=True, purpose='chat', request_timeout=min(120, agent_limits.seconds))
+                              if agent_mode else make_client(single_attempt=True, purpose="chat"))
                 with ui.assistant_stream(notice='Conversation draft · tool results and citations checked before saving.') as display:
                     def emit(value):
                         nonlocal received
@@ -474,22 +556,33 @@ def cmd_chat(args):
                         if display is not None: display.write(value)
                         else: print(value, end='', flush=True)
                     started = time.perf_counter()
-                    first = stream_tool_turn(client, model, deepcopy(messages), max_tokens, system_prompt,
-                        tool_config=configuration, temperature=args.temperature, on_text=emit)
-                    tool_uses = [b['toolUse'] for b in first['message']['content'] if 'toolUse' in b]
-                    skill_only = bool(tool_uses) and all(c['name'] in {'structured_output','ingest_policies'} for c in tool_uses)
-                    usage, attempts, stop = first['usage'], 1, first['stop']
-                    text = ''.join(b['text'] for b in first['message']['content'] if 'text' in b)
-                    if not skill_only:
-                        registry = Registry()
-                        result = complete_tool_round(user_input, client=client, model=model,
-                            registry=registry, history=messages[:-1], selection=first,
-                            configuration=configuration, system_prompt=system_prompt,
-                            max_tokens=max_tokens, temperature=args.temperature,
-                            on_text=emit, progress=ui.progress_event)
+                    if agent_mode:
+                        from agent_loop.engine import partial_text
+                        result = _agent_run(user_input, args, client=client, model=model, history=messages[:-1], emit=emit)
+                        if not result['accepted']:
+                            if display is not None: display.failure_notice = partial_text(result)
+                            raise DeskError(partial_text(result))
                         text, usage = result['text'], result['usage']
                         attempts, stop = result['provider_requests'], 'end_turn'
-                        tool_uses = []  # Completed business requests never enter the skill dispatcher.
+                        for receipt in result.get('draft_receipts', []):
+                            ui.message(f"Local draft {receipt['draft_id']} · sent=false · {receipt['file']}", title='Verified local receipt')
+                    else:
+                        first = stream_tool_turn(client, model, deepcopy(messages), max_tokens, system_prompt,
+                            tool_config=configuration, temperature=args.temperature, on_text=emit)
+                        tool_uses = [b['toolUse'] for b in first['message']['content'] if 'toolUse' in b]
+                        skill_only = bool(tool_uses) and all(c['name'] in {'structured_output','ingest_policies'} for c in tool_uses)
+                        usage, attempts, stop = first['usage'], 1, first['stop']
+                        text = ''.join(b['text'] for b in first['message']['content'] if 'text' in b)
+                        if not skill_only:
+                            registry = Registry()
+                            result = complete_tool_round(user_input, client=client, model=model,
+                                registry=registry, history=messages[:-1], selection=first,
+                                configuration=configuration, system_prompt=system_prompt,
+                                max_tokens=max_tokens, temperature=args.temperature,
+                                on_text=emit, progress=ui.progress_event)
+                            text, usage = result['text'], result['usage']
+                            attempts, stop = result['provider_requests'], 'end_turn'
+                            tool_uses = []
                     latency, first_token = time.perf_counter()-started, None
                     if display is not None:
                         display.discard = bool(tool_uses)
@@ -917,6 +1010,19 @@ def build_parser():
     chat.add_argument("--model", help="override DESK_MODEL")
     chat.add_argument("--temperature", type=float, help="sampling temperature (e.g. 0 or 1)")
     chat.set_defaults(func=cmd_chat)
+
+    for target in (ask, chat):
+        target.add_argument('--agent', action='store_true', help='opt in to bounded multi-step agent mode')
+        target.add_argument('--agent-steps', type=int, default=8, help='maximum model requests per run (default: 8)')
+        target.add_argument('--agent-seconds', type=float, default=120, help='run deadline seconds (default: 120)')
+        target.add_argument('--agent-token-budget', type=int, default=64000, help='reported-token checkpoint, not strict input count (default: 64000)')
+        target.add_argument('--agent-output-tokens', type=int, default=1024, help='per-request output reservation (default: 1024)')
+        target.add_argument('--agent-cost-usd', help='optional reported-cost checkpoint; requires model-bound prices')
+        target.add_argument('--agent-fixture', help='explicit isolated C7 synthetic fixture; canonical sources stay unchanged')
+        target.add_argument('--agent-outbox', help='local-only draft directory (default: outbox/)')
+        target.add_argument('--agent-github', action='store_true', help='opt in to the read-only public GitHub experiment')
+        target.add_argument('--agent-thinking', choices=['provider-default', 'compact'], default='provider-default', help='explicit supported-model compact thinking; default preserves provider behavior')
+        target.add_argument('--agent-todo', action='store_true', help='optional in-run todo-list planning experiment')
 
     ingest = sub.add_parser("ingest", help="load/update Markdown policies in the local vector database")
     ingest.add_argument("source", nargs="?", help="UTF-8 .md file or flat policy folder")

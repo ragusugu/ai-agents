@@ -17,6 +17,7 @@ class Registry:
         self.turn_id = turn_id or uuid.uuid4().hex
         self.log_path = Path(log_path) if log_path is not None else ROOT/'.desk/tool-calls'/f'{self.turn_id}.jsonl'
         self.records = []
+        self.definitions = DEFINITIONS
 
     def record(self, event):
         value = {"turn_id": self.turn_id, **event}
@@ -35,9 +36,9 @@ class Registry:
         name = call['name']
         self.record({"event": "requested", "call_id": call['toolUseId'], "tool": name, "input": call['input']})
         try:
-            if name not in DEFINITIONS:
-                raise ToolError('unknown_tool', 'This tool is not available; use one of the five published tools.')
-            args = DEFINITIONS[name][0].model_validate(call['input'])
+            if name not in self.definitions:
+                raise ToolError('unknown_tool', 'This tool is not available; use one of the published tools.')
+            args = self.definitions[name][0].model_validate(call['input'])
             kwargs = {key: getattr(args, key) for key in type(args).model_fields}
             data = getattr(self.backends, name)(**kwargs)
             result = {"ok": True, "data": data}

@@ -26,3 +26,7 @@ destination/
 
 # Challenge 6 generated verification evidence stays local; preserve files on disk.
 /challenges/challenge6/evidence/
+
+# Challenge 7 generated traces/evidence and local-only draft envelopes.
+/challenges/challenge7/evidence/
+/outbox/
