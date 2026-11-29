@@ -2,7 +2,15 @@
 .venv/
 /.vscode/
 __pycache__/
-*.pyc
+*.py[cod]
+
+# Python tooling caches and coverage
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
 
 # Local data and generation scripts
 data/
@@ -12,21 +20,19 @@ scripts/
 sessions/
 save/
 
-# Challenge 3 generated results and per-run evidence
+# Generated extraction results
 /output/
 destination/
 
-# Local policy index, downloaded embedding model and isolated ingest evidence
+# Local model cache, runtime state and vector databases
 .desk/
 /src/naive_rag/rag_db/
 /src/advanced_rag/rag_db/
 
-# User-selected local-only Challenge 5 evidence: preserve files, hide Git noise.
+# Generated challenge verification evidence stays local
 /challenges/challenge5/evidence/
-
-# Challenge 6 generated verification evidence stays local; preserve files on disk.
 /challenges/challenge6/evidence/
-
-# Challenge 7 generated traces/evidence and local-only draft envelopes.
 /challenges/challenge7/evidence/
+
+# Local-only draft envelopes
 /outbox/
