@@ -1,0 +1,6 @@
+# Preserve frozen benchmark/validator fingerprint bytes across checkouts.
+challenges/challenge5/golden_set.json -text whitespace=cr-at-eol
+challenges/challenge5/corpus_manifest.json -text whitespace=cr-at-eol
+challenges/challenge5/review.md text eol=lf
+src/advanced_rag/judgment_validation.py -text
+challenges/challenge5/revalidate_judgments.py -text

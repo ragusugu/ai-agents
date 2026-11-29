@@ -75,6 +75,9 @@ class OfflineFixture:
         guard = patch("boto3.client", side_effect=AssertionError("Network/provider clients forbidden in offline tests"))
         guard.start()
         self.addCleanup(guard.stop)
+        session_guard = patch("boto3.session.Session.client", side_effect=AssertionError("Network/provider clients forbidden in offline tests"))
+        session_guard.start()
+        self.addCleanup(session_guard.stop)
         self.email = self.base / "arbitrary-message.eml"
         self.email.write_text(EMAIL, encoding="utf-8", newline="")
         self.client = FakeClient()

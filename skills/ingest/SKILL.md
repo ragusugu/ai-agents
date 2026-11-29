@@ -55,3 +55,17 @@ ingestion. Never claim success/counts before the Python workflow completes.
 For policy questions after ingest, use `desk ask "question" --debug` or `/ask` in
 chat. Those commands retrieve local vectors and send context to the existing Desk
 answer API; `--no-rag` keeps the direct API path. Ingest itself stays local.
+
+Challenge 5 is opt-in through the same commands: `desk ingest <Markdown-path>
+--rag-mode advanced` or `/ingest <Markdown-path> --rag-mode advanced` uses the
+separate `src/advanced_rag/ingest.py` workflow and structure-aware chunks. It keeps
+the same file-only/folder-scoped synchronization and UTF-8 Markdown contract.
+The default advanced DB is `src/advanced_rag/rag_db/`; the naive DB is preserved.
+Use `desk ask <question> --rag-mode advanced --debug` or `/ask` with those options
+to select advanced retrieval. The eight-command menu is unchanged.
+
+Catalog CSV is handled separately, never silently through `/ingest`:
+`$env:PYTHONPATH='src'; .\.venv\Scripts\python.exe -m advanced_rag.catalog
+data/catalog.csv --offline` indexes every valid row in the advanced index. This
+adapter preserves source values/provenance and reports the product count. Actual
+indexing requires a request to run it; documentation/code requests do not run it.

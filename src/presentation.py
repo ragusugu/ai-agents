@@ -146,6 +146,19 @@ def duration(value):
     return f"{value:.2f}s"
 
 
+def advanced_retrieval(trace, chunks):
+    """Literal ranked/source evidence; never label fusion/logits as cosine."""
+    import json
+    value = json.dumps(trace, ensure_ascii=False, indent=2)
+    if enabled():
+        message(value, title="Desk · Advanced retrieval trace")
+        message("\n\n".join(f"[{c.chunk_id}]\n{c.text}" for c in chunks), title="Desk · Selected context")
+    else:
+        print("Advanced retrieval trace (BM25/RRF/logits are distinct; not confidence):\n" + value, flush=True)
+        for chunk in chunks:
+            print(f"[{chunk.chunk_id}]\n{chunk.text}\n", flush=True)
+
+
 def compact_count(value):
     amount, suffix = value, ""
     for candidate in ("k", "m", "b"):

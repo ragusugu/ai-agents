@@ -1,0 +1,86 @@
+# Challenge 5: Advanced RAG, measured — Implementation Plan
+
+**Updated:** 29 November 2026 (Asia/Calcutta). **Scope:** the user approved the full reviewed implementation. Implementation and local checks are complete. The newly approved Kimi run used exactly 96/96 requests; retrieval/demos are verified, while offline format-aware-v2 accepts 39/40 saved judgments; q16 and human review remain unresolved. The challenge is not certified complete. Actual statuses, typed inputs/responses, ablations and test evidence belong in [challenge5.md](challenge5.md); failures and learning observations belong in [NOTES.md](NOTES.md). This plan does not duplicate transcripts.
+
+**Authority:** [original PDF](../../documents/references/agentic-ai-15-challenges.pdf), page 8, **Advanced RAG, measured**, and its [existing extraction](../../documents/references/source-extracted.txt). PDF page 2 forbids agent frameworks through Challenge 7.
+
+## Approved scope and exclusions
+
+- Include all **200 catalog products and ten policy documents** in the first comparable corpus; never substitute a sample or silently skip malformed rows.
+- Keep Challenge 5 in `src/advanced_rag/`; retain `src/naive_rag/` and its default database as the Challenge 4 baseline. Shared provider/configuration, CLI/chat/session, presentation and telemetry remain at `src/` root.
+- Use the local English MiniLM cross-encoder. **LLM reranking fallback is deferred and is not implemented.** No Ollama/Qwen or other local generative LLM is selected or installed.
+- Context-limit design discussion/window scoring is **deferred**. Preserve explicit over-budget errors; do not silently truncate/skip source evidence, identifiers or tables. Normal valid inputs are supported within actual tokenizer budgets.
+- PDF/layout parsing is optional Stretch, tracked explicitly. Do not let it block core work or claim it implemented.
+- Purpose routing: conversational chat uses original/Sonnet; task/RAG/rewriting/extraction/judge calls use Sugan/Kimi, including workflows invoked inside chat. Both original credential/model values are preserved. Historical Claude/incident evidence stays separate. The approved new Kimi validation used its 96-request shared ledger; further provider calls require a new cap. See [AWS_CONNECTION.md](AWS_CONNECTION.md).
+- Existing-provider rewriting, cited answers and LLM faithfulness judging are distinct from reranking fallback. Run provider evaluations only with explicit opt-in and a hard request/output cap; report usage, missing costs and failures honestly.
+- No branch changes, commits, tags, pushes or unrelated edits. Challenge 3 schema bridge and paused verifier remain untouched.
+
+## PDF requirement mapping
+
+| Requirement | Implementation / acceptance evidence |
+| --- | --- |
+| Build 1: 40 questions mapped to expected chunks; recall@5, MRR and LLM-judged faithfulness with manual checking | Frozen `golden_set.json` plus `corpus_manifest.json`; original source anchors resolved into per-index chunk IDs; resumable `evaluate.py`; human label/answer review remains explicit |
+| Build 2: headings, whole tables, title/section/effective-date context header | `chunking.py`: original body offsets, heading hierarchy, intact table blocks and bounded prose; missing dates remain explicitly unknown |
+| Build 3: BM25+dense merged by reciprocal rank fusion | `lexical.py` and `retrieval.py`; independent scores/ranks, exact identifier tokens, deduplicated RRF pool |
+| Build 4: retrieve 20, cross-encoder or LLM rerank, keep 5 | `local_cross_encoder.py` and `reranking.py`; CPU cross-encoder, source-preserving candidate validation, finite logits, stable ties and no cloud fallback |
+| Build 5: follow-up plus history becomes standalone search query | `rewriting.py`; only bounded prior successful user/assistant text; retain original question for answering and add resolved intent separately |
+| Build 6: prefer latest effective date | `metadata.py`; explicit returns family, newest applicable version for current questions, order-placement-date applicability and both versions for comparisons |
+| Build 7: ablation after each step | A0–A5 rows, including regressions, plus a date-only feature-off comparison; fixed corpus/questions and per-chunker relevant-ID mappings |
+| Done When: table and recall@5 >= 0.85 | Actual complete 40-case final evaluation; macro recall, not hit rate or answer accuracy |
+| Done When: exact SKU lookup | Actual full-index SKU retrieval and cited answer, original price/spec strings and static-snapshot qualification |
+| Done When: contradictory policy uses newer document and says so | Actual current-policy answer identifies October 2025 update, 45 days/10%, effective date and valid source citation; historical/comparison checks retained |
+| Stretch: index catalog | Included in initial approved scope; reconcile complete source SKU inventory against indexed rows |
+| Stretch: add PDF table/diagram and try layout-aware/multimodal parsing | Optional/pending; current `/ingest` stays Markdown-only |
+
+## Architecture and ordered work
+
+1. **Freeze measurement first.** Forty unique questions: 28 standalone policy cases, eight constructed follow-up fixtures, four catalog questions; the four questions do not limit indexing. Labels are assistant drafts, not human-certified. Freeze all source hashes before experiments. Version 2 corrects CRLF character offsets without changing questions, anchor text, target passages or corpus; preserve earlier reports as superseded diagnostics. Validate every source span against raw decoded source before running.
+2. **Isolated corpus/index.** `ingest.py` reuses guarded Chroma persistence, manifest fingerprints, OS locking and interrupted-sync markers. File updates preserve other files; folder pruning stays within the exact selected folder. Cache unchanged embeddings; reject collisions/config mismatch/corrupt snapshots. A separate `catalog.py` CSV adapter preserves every row, exact decimal strings, original fields and row/SKU provenance. Reject malformed/duplicate records rather than claim complete coverage.
+3. **Structure chunks.** Parse headings and paragraph/table blocks with original character offsets. Target 240 total tokens for ordinary blocks; keep whole tables together even above this target if the embedding budget permits. Every complete input is checked against the BGE 512-token budget. An oversized whole table fails explicitly. Fixed-window A0 uses 500/50 policy windows; catalog representation/corpus stays identical across rows.
+4. **Hybrid retrieval.** BM25 uses `k1=1.5`, `b=0.75`, case-folded words plus whole hyphenated identifiers and components. Retrieve up to 20 per channel; RRF uses one-based ranks, `c=60`, deterministic ID tie breaks and a unique pool capped at 20. Do not add raw cosine and BM25 scores or label RRF as confidence.
+5. **Local reranking.** Score the pool with the pinned official `cross-encoder/ms-marco-MiniLM-L6-v2` ONNX model. Reuse ONNX Runtime 1.32.0, tokenizers 0.23.3, NumPy 2.5.5 and installed Hub 1.33.0; no Torch/Sentence Transformers package is needed. Use explicit `CPUExecutionProvider`, two threads, batches of four, lazy initialization and `.desk/models/reranker` cache. Offline is the default; download requires opt-in. Record revision/artifact/tokenizer hashes, versions, raw logits and timing. Count **query + passage/header + pair special tokens** within 512; never assume a passage alone fitting BGE also fits this pair. Empty sets avoid model calls; >20, duplicate/invalid IDs and invalid scores fail clearly; keep five or all if fewer exist. Equal logits retain retrieval order.
+6. **History and answering.** Rewrite bounded prior successful conversation text through the existing raw provider SDK; preserve identifiers and ask clarification if genuinely ambiguous. Never include hidden system/tool context, failed drafts or a duplicate of the current turn. Use the standalone query for search/reranking; send the original question plus resolved intent to the answer model. The original request takes precedence. `/reset`, `/save` and `/load` keep existing semantics. Aggregate rewrite/answer usage once each.
+7. **Version/date selection.** Group the two returns files explicitly even though their policy IDs differ. Current questions prefer the newest effective version; historical questions select the version effective at the order-placement date; comparison questions retain both. Other policy families and catalog records remain available. Catalog has no invented effective date and is a static snapshot, not live stock.
+8. **Measure and review.** Run local A0–A3 and a date-only comparison; A4 adds actual provider rewriting and A5 adds date filtering; both Kimi rows now cover 40/40 cases. Keep all rows and failures. Generate final answers and separate LLM claim judgments with exact source quotations, then have a human manually spot-check at least ten varied cases. Refusals/empty claim sets do not receive automatic perfect faithfulness. No claim of full completion without the required human check and actual final metrics.
+
+## Integration and compatibility
+
+- Existing `desk ask` and `/ask` accept `--rag-mode advanced`; default remains naive. Existing `ingest` and `/ingest` accept the same mode for Markdown structure ingest. Catalog CSV uses the separate `python -m advanced_rag.catalog` adapter; `/ingest` does not silently accept CSV/PDF.
+- Preserve exactly eight slash commands: `/ask`, `/chat`, `/reset`, `/exit`, `/load`, `/save`, `/structured-output`, `/ingest`. Keep descriptions short and palette dark.
+- Default advanced DB is gitignored `src/advanced_rag/rag_db/`; benchmark indexes are isolated within it. Protect the default naive DB from advanced writes. Advanced fingerprints include source preprocessing/chunker/metadata/model contracts. Query/ranking settings belong in run configuration. IDs remain `filename#ordinal`, versioned by corpus/index manifests; catalog provenance additionally includes SKU and row.
+- `retrieval.py` supplies structured trace/provenance and original selected chunks to existing prompt/citation helpers. `desk.py`, `constants.py` and `presentation.py` integrate real progress, original-question handling and debug output. Preserve provider deltas and final citation checks; rejected/interrupted drafts stay visibly rejected and out of saved successful turns. No simulated streaming or model animation of local results.
+- Local errors never trigger a cloud/fused/model substitute. Provider rewriting/answer/judge errors are persisted as failures. Provider budget counts actual SDK attempts, including retries, and records stream usage. Do not change the configured answer model without permission.
+
+## Measurement contracts
+
+`recall@5(q) = |unique top-five retrieved IDs intersect relevant IDs| / |relevant IDs|`, macro-averaged over all 40. `MRR@5` is the mean reciprocal rank of the first relevant ID among returned five, zero on a miss; the cutoff is explicit. Relevant IDs are resolved from fixed original source spans/SKUs for each chunker, never changed to match retrieval. Full catalog count and SKU-set equality must pass. Duplicate IDs earn no extra credit.
+
+Faithfulness is supported substantive claims divided by all judged substantive claims, with per-answer coverage/refusals/errors and exact evidence quotations. Keep answer correctness and completeness distinct. Manual review remains pending until a person performs it. Repeatedly optimized 40 cases form a development benchmark, not held-out/general accuracy.
+
+The evaluator validates source/label hashes, resumes only matching reports, preserves partial rows, uses atomic report writes and reports the actual checkpoint path if Windows prevents replacing an open report. Disk/model/provider failures exit nonzero. Rejected judge responses are retained per case, do not stop independent cases and explicitly mark the report `partial_judgment_validation`; they never become successful judgments. Raw diagnostics and canonical results remain under this challenge folder. The authoritative request ledger requires strict persistence before inference, has no stale-file fallback and is shared across all run processes.
+
+## Verification and records
+
+Run focused `challenges/challenge5/test_*.py`, then existing Challenge 3/4 regressions. Distinguish fake-vector/provider wiring tests from real CPU embedding/reranker/Chroma checks and actual existing-provider runs. Test source scoping, whole tables/headers/offsets, full SKU/decimal coverage, metrics, token boundaries, finite-score ordering, history/reset/save/load, original-question preservation, citation rejection, provider prohibition for reranking and report failure propagation.
+
+`challenge5.md` owns actual typed inputs/responses, test results, Build/Done When/Stretch checklists, stage statuses and ablations; `NOTES.md` owns Break It/failure/learning records; `review.md` records human-review status. Generated vector/cache files stay separate and ignored. Preserve Challenge 4 documents/notebooks without relocation.
+
+The three PDF Break It prompts were run on Kimi; their actual results are in the notebook: `Where is order MS-10422 right now?`, `What is a 12% bulk discount on 340 units at ₹1,875 each?`, `Cancel that order.` Do not implement database lookup/calculator/cancellation tools here. Hand arithmetic reference: gross ₹637,500, discount ₹76,500, discounted merchandise ₹561,000 before unspecified tax/shipping. A model answer can still fail this experiment; record it honestly.
+
+## Remaining limits
+
+Kimi provider invocation, all 40 retrieval rows/answers and required demos now have canonical evidence. Original exact-v1 rejected 19 judgments. Offline format-aware-v2 recovered all 18 formatting cases; q16 and human review remain unresolved, and full-40 validated faithfulness is unavailable. The new 96-request authorization is exhausted. Any provider repair needs a new explicit bounded approval; do not change prompts/schema mid-score or reinterpret the validated subset as a full score. Optional PDF/layout parsing, LLM reranking fallback and context-window redesign remain excluded/deferred. No verified RAM/GPU specification is assumed. Official model background: [model card](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2), [CrossEncoder usage](https://www.sbert.net/docs/cross_encoder/usage/usage.html), [ONNX Runtime API](https://onnxruntime.ai/docs/api/python/api_summary.html). English ranking evidence does not establish Tamil support.
+
+## Verified checkpoint — 29 November 2026
+
+47 focused tests and the retained 37 C4/78 C3 regression results pass. New Kimi A5 macro recall@5=.9750, MRR@5=.9458; all seven rows cover forty cases. Forty answers and forty judge attempts plus exact-SKU/newer-policy/follow-up/Break It demos were captured. Original v1: 21 validate (101/102 claims). Separate offline v2: 39 validate (213/215 claims), q16 still fails. Human review remains pending. [Canonical record](challenge5.md), [shared ledger](evidence/kimi-validation/ledger.json), [verification](evidence/kimi-validation/verification.json), [human packet](review.md). No LLM reranking fallback, context redesign or optional parser was added.
+
+## Offline validator checkpoint and requested review demo
+
+`src/advanced_rag/judgment_validation.py` implements versioned exact/format-aware checking. V2 collapses whitespace and recognizes only narrow paired multiword prose bold, preserving words/case/punctuation/numbers/operators within one retrieved chunk. Accepted quotations retain original chunk/source spans; invalid claims are never dropped. Whole-response strict JSON is unchanged. Historical live-run resumes reject validator-version mismatches before saving or constructing clients. Original report/raw outputs/96-request ledger are immutable inputs to the separate offline report.
+
+[Offline report](evidence/kimi-offline-revalidation-v2/report.json), [all case decisions and hash proof](evidence/kimi-offline-revalidation-v2/validation.md), [human packet](review.md), and the requested [pending human-review conversation demo](challenge5.md#human-review-conversation-demo--pending-template) in the canonical main document. The demo uses actual q28 material and an unfilled human response form; no human verdict or Desk review UI is invented. Cleanup/fresh-run discussion is deferred; no live calls are part of this checkpoint.
+
+## Final code-review checkpoint
+
+The final local review fixes placement/current and mixed-format date precedence, non-comparative “both,” replacement-ledger resumes, and invalid nonadvancing chunk targets.51 C5/37 C4/78 C3 checks pass; fresh isolated CPU indexing/retrieval plus controlled SDK CLI/chat/session/citation checks pass. No new provider calls were made. Reconstructed hashes match all8 rewrite,40 answer and40 judge payloads from the prior live run, which remains explicitly historical. [Final summary](evidence/final-verification-20261129/summary.json) owns the new checks. q16 and human review remain open; no cleanup, fresh paid run, LLM fallback or context redesign was performed. The user explicitly chose Git-ignoring the entire evidence directory, preserving every raw artifact locally; canonical docs retain measured summaries. Only the scoped disposable Challenge5 bytecode cache was removed.

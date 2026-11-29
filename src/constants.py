@@ -24,6 +24,17 @@ RAG_SYSTEM_PROMPT = (
     "Be concise."
 )
 
+ADVANCED_RAG_SYSTEM_PROMPT = (
+    RAG_SYSTEM_PROMPT +
+    " The context has been selected for the question's date/intent. For a current policy answer, "
+    "identify the selected policy title/version/effective date and explicitly say when it is the newer update. "
+    "Historical order dates use their applicable version; explicit comparisons may include both versions. "
+    "Answer the original question. A resolved search intent only clarifies references; if it conflicts with "
+    "the original question, ask for clarification rather than replace the user's request. "
+    "Catalog prices and stock are static snapshots, not live inventory. Never claim an order was cancelled "
+    "or that a database was queried. Every factual statement still requires its supplied chunk citation."
+)
+
 # Challenge 2: system prompt for `desk chat` (role, tone, and the honesty rule).
 CHAT_SYSTEM_PROMPT = (
     "Role: You are Desk, the customer-operations assistant for Meridian Supply Co., "

@@ -91,6 +91,15 @@ class StreamTests(unittest.TestCase):
 
 
 class ChatSkillTests(OfflineFixture, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        # Keep synthetic extraction receipts on their fixture model. Production
+        # workflows now resolve their task model independently of chat; purpose
+        # routing is exercised separately in the Challenge 5 integration suite.
+        resolver = patch.object(desk, "get_model", side_effect=lambda override=None, **_: override or MODEL)
+        resolver.start()
+        self.addCleanup(resolver.stop)
+
     def state(self):
         return dict(model=MODEL, messages=[], total_in=0, total_out=0, history_limit=64000)
 
@@ -107,7 +116,7 @@ class ChatSkillTests(OfflineFixture, unittest.TestCase):
         with patch.object(desk, "_dispatch_cli", return_value=(0, None)) as dispatch:
             desk.handle_command('/structured-output "data/emails" --output-dir "output"', state)
         self.assertNotIn("pending_user_input", state)
-        self.assertEqual(dispatch.call_args.args[0][:5], ["structured-output", "data/emails", "--output-dir", "output", "--model"])
+        self.assertEqual(dispatch.call_args.args[0], ["structured-output", "data/emails", "--output-dir", "output"])
 
     def test_misspelled_cli_option_is_reported_without_sending_it_to_model(self):
         state = self.state()

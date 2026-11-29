@@ -6,6 +6,7 @@ import random
 import sys
 import time
 from telemetry import note_response, note_failure
+from configuration import make_aws_session, selected_account
 
 import boto3
 from botocore.config import Config
@@ -39,8 +40,9 @@ class StructuredRequestError(DeskError):
         self.category = category
 
 
-def make_client(*, single_attempt=False):
-    region = os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION") or "us-east-1"
+def make_client(*, single_attempt=False, purpose="task", account=None):
+    selected = selected_account(account, purpose=purpose)
+    region = selected.region
     # Extraction uses total_max_attempts=1, so its counters include every request.
     # Existing ask/chat calls keep their previous SDK retry configuration.
     cfg = Config(
@@ -50,7 +52,7 @@ def make_client(*, single_attempt=False):
         retries=({"total_max_attempts": 1, "mode": "standard"} if single_attempt else
                  {"max_attempts": 1, "mode": "standard"}),
     )
-    return boto3.client("bedrock-runtime", config=cfg)
+    return make_aws_session(selected).client("bedrock-runtime", config=cfg)
 
 
 def _simulate_failure():

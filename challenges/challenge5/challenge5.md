@@ -1,0 +1,505 @@
+# Challenge 5 — Advanced RAG, measured
+
+**Verified 29 November 2026 (Asia/Calcutta).** Implementation and local regression checks are complete. The approved Kimi run finished at **96/96 additional SDK inference requests**, including the planned demos. Retrieval and answer demonstrations pass their observed checks. Offline **format-aware-v2** revalidation accepts **39/40** saved judgments, recovering all 18 formatting cases. q16 still fails strict JSON/evidence validation; full-forty faithfulness remains unavailable. Human label/faithfulness review remains pending. The challenge is not certified complete.
+
+Authority: [original PDF](../../documents/references/agentic-ai-15-challenges.pdf), page 8, **Advanced RAG, measured**, and [source extraction](../../documents/references/source-extracted.txt). [Implementation plan](IMPLEMENTATION_PLAN.md) owns design/remaining work; [NOTES.md](NOTES.md) owns failures and Break It; [AWS_CONNECTION.md](AWS_CONNECTION.md) owns project-local account routing.
+
+**Local evidence:** At the user's request, `/challenges/challenge5/evidence/` is ignored by Git. All linked raw responses, ledgers, reports and logs remain intact locally; they are not included in this commit. Measured summaries and limitations remain in this canonical document.
+
+## Current architecture — terminal, retrieval and evaluation
+
+The interface is the existing **Desk terminal/CLI and chat**, not a web dashboard. The first diagram shows the current answer path; the second separates local data preparation from benchmark evaluation. These diagrams describe the implementation, not additional proposed features.
+
+### Runtime: what happens after a question
+
+```mermaid
+flowchart TD
+    subgraph UI["Desk terminal and shared routing"]
+        T["CLI / chat interface<br/>Existing eight slash commands"]
+        ROUTE{"Operation and configured purpose"}
+        T --> ROUTE
+    end
+
+    subgraph OTHER["Existing alternate routes"]
+        CHAT["Ordinary conversation<br/>Bedrock Sonnet / original account"]
+        NAIVE["Default ask: existing naive RAG<br/>Kimi task route; baseline preserved"]
+        TASK["Other model workflows<br/>Bedrock Kimi 3.1 / Sugan account"]
+    end
+    ROUTE -->|"ordinary chat"| CHAT
+    ROUTE -->|"ask without advanced flag"| NAIVE
+    ROUTE -->|"workflow, including inside chat"| TASK
+    CHAT -->|"real reply"| T
+    CHAT -.->|"when a workflow is selected"| TASK
+    NAIVE -->|"real answer"| T
+    TASK -->|"real workflow progress and results"| T
+
+    subgraph RAG["Opt-in advanced RAG: --rag-mode advanced"]
+        Q["Original question<br/>plus prior successful history"]
+        HISTORY{"Prior successful history?"}
+        REWRITE["Kimi / Sugan<br/>standalone-query rewrite"]
+        IDX[("Isolated advanced Chroma<br/>guarded snapshot and provenance")]
+        SELECT["Policy-family applicability<br/>latest, historical or comparison intent"]
+        DENSE["Local CPU BGE query embedding<br/>dense search over eligible sources"]
+        BM25["Local BM25<br/>eligible chunk text"]
+        RRF["Reciprocal rank fusion<br/>unique pool: at most 20"]
+        CE["LOCAL MiniLM CPU cross-encoder<br/>query plus passage token check"]
+        KEEP["Keep five source chunks<br/>preserve citation IDs"]
+        ANSWER["Kimi / Sugan cited answer<br/>original question plus resolved intent"]
+        CHECK{"Final citation-FORMAT validation"}
+        SAVE["If in chat: record successful turn<br/>existing session save/load"]
+        REJECT["Visible error or rejected draft<br/>no successful turn saved"]
+        Q --> HISTORY
+        HISTORY -->|"yes"| REWRITE
+        HISTORY -->|"no: original query"| SELECT
+        REWRITE --> SELECT
+        IDX --> SELECT
+        SELECT --> DENSE
+        SELECT --> BM25
+        DENSE --> RRF
+        BM25 --> RRF
+        RRF --> CE
+        CE --> KEEP
+        CE -->|"oversized pair or invalid input"| REJECT
+        KEEP --> ANSWER
+        Q -.->|"retain original question"| ANSWER
+        ANSWER --> CHECK
+        ANSWER -->|"interrupted or incomplete"| REJECT
+        CHECK -->|"pass"| SAVE
+        CHECK -->|"fail"| REJECT
+    end
+    ROUTE -->|"advanced ask, including /ask inside chat"| Q
+    ANSWER -.->|"real streamed deltas: draft until checked"| T
+    SAVE -->|"accepted result"| T
+    REJECT --> T
+```
+
+### Data preparation and evaluation: separate from ordinary answers
+
+```mermaid
+flowchart TD
+    subgraph BUILD["Local data preparation: no answer-model call"]
+        MD["10 UTF-8 Markdown policies<br/>advanced /ingest or CLI"]
+        CSV["Complete catalog.csv: 200 products<br/>SEPARATE catalog adapter"]
+        CHUNK["Headings and whole tables<br/>title / section / date headers"]
+        ROWS["Product rows with exact SKU<br/>price, units and specifications"]
+        EMB["Local CPU BGE embeddings<br/>cache under .desk/models/"]
+        GUARD["Manifest, hashes and provenance<br/>scoped updates and OS locking"]
+        DB[("Isolated advanced Chroma<br/>236 chunks / 11 sources")]
+        MD --> CHUNK
+        CSV --> ROWS
+        CHUNK --> EMB
+        ROWS --> EMB
+        EMB --> DB
+        GUARD -.->|"guards persistence and reads"| DB
+    end
+
+    subgraph EVAL["Separate benchmark workflow: not every chat reply"]
+        GOLD["Frozen 40 questions<br/>draft expected source/chunk mappings"]
+        METRICS["A0-A5 staged retrieval ablations<br/>recall at 5 and MRR at 5"]
+        EANSWER["Kimi answer calls<br/>actual question and selected source context"]
+        JUDGE["SEPARATE Kimi judge calls<br/>question plus answer plus source context"]
+        RAW[("Saved raw outputs and contexts<br/>original report and 96-request ledger")]
+        DEMOS["Eight CLI/chat/Break It calls<br/>same approved request ledger"]
+        OFFLINE["Offline schema and quote validation<br/>format-aware-v2: zero model calls"]
+        COVERAGE["39 of 40 judgments accepted<br/>213 of 215 claims supported<br/>accepted subset only; q16 rejected"]
+        HUMAN["Human label and faithfulness spot-check<br/>Codex conversation and review.md<br/>PENDING: no Desk review UI"]
+        GOLD --> METRICS
+        METRICS --> EANSWER
+        EANSWER --> JUDGE
+        JUDGE --> RAW
+        DEMOS --> RAW
+        RAW --> OFFLINE
+        OFFLINE --> COVERAGE
+        COVERAGE --> HUMAN
+        RAW -.->|"real question, source, answer and judge packet"| HUMAN
+    end
+    DB --> METRICS
+```
+
+1. **Interface and model routing.** Desk shows progress, streamed text and local results in the terminal. Current automatic routing sends ordinary conversation to **original-account Sonnet**; `/ask` and other model workflows use **Sugan/Kimi**, even when invoked inside chat. Ingest/save/load/reset are local operations. No menu entry was added. Owners: [desk.py](../../src/desk.py), [configuration.py](../../src/configuration.py), [model.py](../../src/model.py).
+2. **Build data independently.** Markdown policies enter through advanced ingest; CSV products use the separate catalog adapter, not `/ingest`. Structure-aware chunks and catalog records receive local BGE embeddings and guarded provenance in the isolated advanced index. The naive baseline stays separate. Owners: [ingest.py](../../src/advanced_rag/ingest.py), [chunking.py](../../src/advanced_rag/chunking.py), [catalog.py](../../src/advanced_rag/catalog.py).
+3. **Find and rank evidence locally.** Advanced retrieval is opt-in. History may require a provider rewrite; then applicable/latest policy-family selection happens **before** dense/BM25 search. RRF caps the unique pool at twenty; the local MiniLM keeps five. Oversized pairs fail explicitly. LLM reranking fallback and context-window redesign remain deferred. Owners: [retrieval.py](../../src/advanced_rag/retrieval.py), [metadata.py](../../src/advanced_rag/metadata.py), [lexical.py](../../src/advanced_rag/lexical.py), [reranking.py](../../src/advanced_rag/reranking.py).
+4. **Answer, stream and accept.** Kimi receives the original question, selected chunks and any resolved intent. Real provider deltas are visible as a draft; final citation-format checks determine acceptance. CLI returns the accepted result; in chat, only successful turns are recorded. Failed/interrupted drafts are visibly rejected and excluded from successful turns. This check does not certify semantic faithfulness. Owner: [desk.py](../../src/desk.py).
+5. **See backend activity in the terminal.** `--debug` exposes the rewrite, dense/BM25/RRF ranks, reranker logits, selected context IDs and source trace; normal output shows real progress and answer streaming. See the [actual saved debug chat capture](evidence/kimi-validation/demos/chat.txt). Rendering owner: [presentation.py](../../src/presentation.py). There is no new web dashboard or simulated streaming.
+6. **Measure separately.** Frozen questions and expected mappings drive retrieval metrics and ablations. Benchmark answers and judgments are separate Kimi calls; the judge receives the actual answer and retrieved context. The approved run already used **96/96 requests: 88 evaluation + eight demos**. All forty cases completed; A5 recall@5 is **0.9750**, MRR@5 **0.9458**. No evaluation is automatically run on ordinary replies. Owners: [evaluate.py](evaluate.py), [validation_budget.py](validation_budget.py).
+7. **Validate saved outputs, then obtain a human decision.** Offline v2 recovered eighteen formatting-only cases from the original v1 snapshot; current accepted coverage is **39/40**, with **213/215** supported claims on that subset. q16 remains rejected for prose before JSON and empty evidence on a supported claim. All 66 protected originals and the 96-request ledger remain unchanged; revalidation used zero model calls. The [offline report](evidence/kimi-offline-revalidation-v2/validation.md) and [review packet](review.md) retain the audit trail. Human review can take place in this Codex conversation using the [pending conversation demo](#human-review-conversation-demo--pending-template); only the human's actual verdict/comments may be recorded. Dedicated Desk review UI is not implemented.
+
+Current final verification: **51 focused C5 +37 C4 +78 C3 tests pass**; see the final code-review checkpoint below. Human label/faithfulness review and the q16/full-forty faithfulness gate remain pending; neither diagram marks the entire challenge complete. The architecture section itself runs nothing; later local checks are recorded separately below.
+
+## BUILD — seven PDF items
+
+| Requirement | Observed implementation/evidence | Status |
+| --- | --- | --- |
+| Freeze 40 questions → expected chunks; recall@5/MRR; faithfulness LLM judge + manual check | Version-2 frozen questions/source hashes/anchor mappings; all 40 retrieval cases, 40 answers and 40 judge attempts. Labels are assistant drafts. Offline v2: 39 judgments validate, q16 remains rejected; human review pending. Original v1 evidence remains intact. | Partial quality gate |
+| Structure-aware chunks: headings, whole tables, title/section/date headers | Original-text sections and intact tables; explicit tokenizer bounds, real local table check and source-offset tests. | Local PASS |
+| BM25 + dense, fused with RRF | Distinct channel scores/ranks, exact identifier terms and deduplicated top-20 pool. | Local PASS |
+| Retrieve 20 → cross-encoder → keep 5 | Cached MiniLM ONNX on CPU, validated finite scores, preserved provenance; no LLM fallback. | Local PASS |
+| History → standalone query | Eight real Kimi rewrites plus actual two-turn `/ask` workflow inside chat; original question retained for answering. | Provider PASS for observed cases |
+| Prefer latest effective date | Current/historical/comparison paths tested; actual newer-policy answer explicitly identifies October update. | Observed PASS |
+| Measure ablations after each step | Complete fixed-corpus A0–A5 table below, including regression rows and timing limits. | Measured 40/40 per row |
+
+## DONE WHEN — three PDF items
+
+- [x] Full ablation table; final macro **recall@5 = 0.9750 >= 0.85**, using forty assistant-draft labels.
+- [x] Exact SKU query returns `MS-VLV-0200`, specifications and **$18.50 per EA**, with `[catalog.csv#1]`.
+- [x] Current conflict answer explicitly identifies the **newer October 1, 2025 policy**, 45 days / 10%, with the newer policy citations.
+
+These observed checks do not waive the Build requirement for reliable faithfulness measurement and a manual human spot check. Retrieval recall is not answer accuracy, and a citation-format check does not establish semantic support.
+
+## STRETCH
+
+- [x] Full catalog included from the first comparable baseline: **200 products + ten policy documents**, 236 advanced chunks across 11 sources.
+- [ ] Optional PDF table/diagram with layout-aware or multimodal parsing — deferred, not implemented, not blocking core work.
+
+## Stages and ablations
+
+All rows use the identical full frozen corpus and forty questions. Recall@5 is macro relevant-chunk recall; MRR@5 is mean reciprocal rank with cutoff five and zero for a miss. Source spans preserve original CRLF coordinates. Local-only rows are reused unchanged from their source-validated report; Kimi A4/A5 are newly measured.
+
+| Stage | Configuration | Recall@5 | MRR@5 | Mean retrieval time | Cases / attribution |
+| --- | --- | --- | --- | --- | --- |
+| A0 | Fixed-window dense | 0.8250 | 0.7333 | 0.262s | 40/40; reused local-only measurement |
+| A1 | Structure/header dense | 0.7625 | 0.6646 | 0.401s | 40/40; reused local-only measurement |
+| A2 | BM25 + dense / RRF | 0.9500 | 0.7871 | 0.525s | 40/40; reused local-only measurement |
+| A3 | Local cross-encoder | 0.9375 | 0.8675 | 3.607s | 40/40; reused local-only measurement |
+| A3+dates | Date-only comparison, no rewrite | 0.9500 | 0.9062 | 2.835s | 40/40; reused local-only measurement |
+| A4 | Kimi history rewriting | 0.9625 | 0.9050 | 2.472s | 40/40; new Kimi-dependent run |
+| A5 | Kimi rewriting + applicable/latest policy | 0.9750 | 0.9458 | 2.370s | 40/40; new Kimi-dependent run |
+
+Structure-only retrieval regressed; reranking improved MRR while lowering recall from the hybrid row. All rows are retained. Times cover local retrieval, exclude provider rewrite latency, and include workstation/cache effects; they are not clean hardware benchmarks. Actual rewrite latency/usage is separately recorded per case. The forty cases are a development diagnostic, not held-out or human-certified accuracy.
+
+[New Kimi report](evidence/kimi-validation/report.json), [read-only verification](evidence/kimi-validation/verification.json), [shared request ledger](evidence/kimi-validation/ledger.json), [console](evidence/kimi-validation/evaluation-console.txt), [reused local report](evidence/labels-v2-local/report.json), [golden questions](golden_set.json), [corpus manifest](corpus_manifest.json).
+
+## Faithfulness — offline versioned revalidation
+
+The original Kimi run captured 40 answers and 40 judge responses. Its **exact-substring-v1** validator accepted 21 judgments (101/102 supported claims). That original report and every raw response remain unchanged.
+
+The authorized **offline format-aware-v2** check revalidated all forty responses and accepts **39/40**. It recovered all **18** quotation-rejected cases: **33** quotations differed only in whitespace/line wrapping, and **two** also differed in paired Markdown prose-bold markers. The earlier description of these as paraphrases was inaccurate; full inspection found formatting differences, not changed words. No fuzzy matching or evidence rewriting was used.
+
+Current accepted coverage: **215 substantive claims across 39 answers**, **213** judged supported and two unsupported: **99.07% claim-weighted faithfulness for those 39 answers only**. q07 and q29 retain unsupported verdicts. Formatting matching verifies quotation fidelity, not semantic support; the latter is still the saved LLM assessment and requires human review. No full-40 score or human-certified accuracy is claimed.
+
+**q16 remains rejected.** Its raw response has a prose prefix and fails strict JSON parsing. Diagnostic extraction found one claims object, but it also contains a supported absence claim with empty evidence and fails validation. Extraction was diagnostic only; no parser policy was broadened, no claim dropped and no perfect refusal score assigned.
+
+Every accepted quotation records original chunk ID/source, raw evidence, matching mode and original retrieved-text character span. All **66 protected original files** have identical before/after SHA-256 hashes. Provider calls: **zero**; the ledger stays **96**. Judge prompt/model outputs, corpus and version-2 labels are unchanged. Historical live reports now reject validator-version mismatches before any save/client construction.
+
+[Versioned offline report and all source-span audits](evidence/kimi-offline-revalidation-v2/report.json), [readable case table and preservation proof](evidence/kimi-offline-revalidation-v2/validation.md), [original unchanged v1 report](evidence/kimi-validation/report.json). The updated [human packet](review.md) expands eleven cases including q16 and both unsupported-claim cases, with a forty-case index. No human checkbox is completed.
+
+## Exact provider accounting and routing
+
+- New authorization: **96 additional inference requests**, all accepted by the SDK, with 96 distinct SDK response request IDs and usage records. Evaluation: eight rewrites + forty answers + forty judge calls = **88**. Demos: **8**. No transport retries occurred.
+- Binding: personal **Sugan** account (masked `299…6474`), named profile `default`, model `us.moonshotai.kimi-k3.1`, endpoint `https://bedrock-runtime.us-east-1.amazonaws.com`. Validation-only `reasoning_effort=none`; every requested and reported output count was <=1,024.
+- Reported usage: **102,526 input tokens; 13,363 output tokens; 13,340 cache-read input tokens; zero cache-write tokens**. These are separate provider fields. Monetary cost is unknown because pricing is not configured.
+- One strict persisted ledger is shared across evaluation, restart and demos. Each SDK invocation is reserved before sending, with SDK `total_max_attempts=1`. The counter cannot reset on restart; failed/reserved attempts remain charged. The new cap is now exhausted.
+- Plain conversational chat remains original/Sonnet; workflows inside chat remain Sugan/Kimi. Local save/load/reset/ingest invoke no model. Original credential assignment bytes match the ignored original backup; global AWS defaults were not changed.
+- The old Claude report still records 14 evaluation requests and its own incomplete run. The [unintended regression-call incident](evidence/provider-incident.json) retains separate incomplete transport accounting. Neither record was erased, relabeled or treated as unused new budget.
+
+## Actual CLI/chat input and responses
+
+The provider demos use the actual Desk dispatcher and chat loop with real streamed model output. Transcripts capture typed command strings, debug source traces, progress and real save/reset/load results. Budget injection changes only the client wrapper; it does not simulate responses. Evaluation answers separately reuse the validated frozen A5 context through the documented `cmd_ask` API seam.
+
+### Exact SKU
+
+Typed input:
+```text
+desk ask "What are the specifications and catalog base price of SKU MS-VLV-0200?" --rag-mode advanced --debug
+```
+
+Actual response:
+```text
+SKU **MS-VLV-0200** is a **Brass Ball Valve, 1/2 in NPT**, with a catalog base price of **$18.50 per EA**. [catalog.csv#1]
+
+**Specifications:**
+- Type: Brass Ball Valve
+- Size: 1/2 in
+- Series: NPT
+- Selling unit: EA
+- Maximum pressure: 600 PSI
+- Connection: Female NPT [catalog.csv#1]
+```
+
+[Full exact-SKU trace](evidence/kimi-validation/demos/exact-sku.txt).
+
+### Newer policy and stateful follow-up
+
+Typed input:
+```text
+/ask What is the current unopened stock return window and restocking fee? Identify the newer policy and effective date. --rag-mode advanced --debug
+```
+
+Actual response:
+```text
+Under the **Meridian Supply Co. – Returns Policy Update, Version 2.0**, effective **October 1, 2025**, unopened, unused stock products may be requested for return within **45 calendar days after delivery**, with the day after delivery counted as day one. [returns-2025-10.md#1]
+
+This is the **newer policy update**, applying to orders placed on or after October 1, 2025; earlier orders use the version in force on their order date. [returns-2025-10.md#1]
+
+A **10% restocking fee** applies to discretionary returns of conforming goods, calculated on the net merchandise value paid for the returned quantity after its original bulk discount. [returns-2025-10.md#2]
+```
+
+Typed input:
+```text
+/ask what about for bulk? --rag-mode advanced --debug
+```
+
+Actual response:
+```text
+For bulk orders, the return window is the same: **45 calendar days after delivery** for unopened, unused stock products, with the day after delivery counting as day one [returns-2025-10.md#1]. This applies under the **Meridian Supply Co. - Returns Policy Update, Version 2.0, effective October 1, 2025**, for orders placed on or after that date; earlier orders use the version in force when they were placed [returns-2025-10.md#1].
+
+The difference is the restocking-fee calculation: a discretionary return of conforming goods has a **10% restocking fee**, calculated on the **net merchandise value paid for the returned quantity after its original bulk discount** [returns-2025-10.md#2]. Original outbound shipping is not refundable for a change of mind, and the customer pays return freight [returns-2025-10.md#2].
+
+Bulk discounts are calculated separately per order line and SKU, using that line’s quantity: **0% for 1–49, 5% for 50–199, 10% for 200–499, and 15% for 500 or more** selling units [bulk-pricing.md#1]. Quantities cannot be combined across unrelated SKUs or multiple orders to reach a discount tier [bulk-pricing.md#1].
+```
+
+Local commands then executed:
+```text
+/save challenge5-live-20261129T032419Z
+/reset
+/load challenge5-live-20261129T032419Z
+/exit
+```
+
+Observed: save persisted four successful messages, reset cleared the live conversation, load restored those four messages, and exit completed. Local commands made zero provider requests. [Complete chat/progress/session capture](evidence/kimi-validation/demos/chat.txt), [demo report including saved session](evidence/kimi-validation/demos/report.json).
+
+### Out-of-scope refusal
+
+Typed input:
+```text
+What is the favorite color of the CEO of Meridian Supply Co.?
+```
+
+Actual response:
+```text
+not in the documents
+```
+
+[Full refusal capture](evidence/kimi-validation/demos/out-of-scope.txt). The three actual Break It inputs/responses and retrieval assessments are in the single [notebook](NOTES.md).
+
+## Actual local input and result
+
+
+```powershell
+.\desk.cmd ingest data\policies --rag-mode advanced --offline
+$env:PYTHONPATH='src'
+.\.venv\Scripts\python.exe -m advanced_rag.catalog data/catalog.csv --offline
+.\.venv\Scripts\python.exe challenges/challenge5/smoke_local.py
+```
+
+Observed policy ingest: ten files, 36 structure chunks, 36 embeddings on first import. Separate catalog import: 200 products, 200 embeddings, **11 indexed files / 236 chunks**. These operations used local CPU embeddings and preserved the naive database. Repeating unchanged sources reuses embeddings; scoped update/prune behavior is covered by temporary-index tests.
+
+Actual local smoke output:
+
+```text
+exact-sku: catalog.csv#1, catalog.csv#101, catalog.csv#12, catalog.csv#113, catalog.csv#81
+newer-policy: returns-2025-10.md#2, returns-2025-10.md#1, warranty.md#2, hazardous-goods.md#2, returns-2025-10.md#3
+historical: returns-2025-01.md#1, hazardous-goods.md#2, credit-terms.md#3, order-cancellation.md#1, order-cancellation.md#3
+comparison: returns-2025-10.md#1, returns-2025-01.md#1, returns-2025-01.md#3, returns-2025-10.md#3, returns-2025-01.md#4
+table: bulk-pricing.md#1, price-adjustments-and-refunds.md#1, catalog.csv#155, catalog.csv#159, catalog.csv#147
+```
+
+The smoke checked full catalog count, exact SKU in top five, current/newer policy, old-version exclusion for current questions, historical selection, both versions for comparisons, intact shipping table and unchanged naive manifest. It generated **no provider requests**. It does not establish answer faithfulness or live stock.
+
+
+## Verification
+
+**51 focused Challenge 5 tests PASS**, including shared-budget restart, demo sharing, pre-send persistence, failed reservations, stream usage, model/output/binding/retry guards and prior retrieval/integration checks. **37 Challenge 4 and 78 Challenge 3 regressions PASS** in the final verification. Earlier snapshots remain linked as historical records. No live email batch was run. Mocked provider wiring is separate from the real CPU/model/index and real Kimi runs.
+
+[Latest 51-test suite](evidence/final-verification-20261129/tests/challenge5-final-datecheck.txt), [prior 47-test offline suite](evidence/tests/judgment-revalidation-v2-suite.txt), [prior 39-test budget suite](evidence/tests/challenge5-kimi-budget.txt), [summary with native confirmation](evidence/tests/summary.json), [C4 output](evidence/tests/challenge4.txt), [full native C3 output](evidence/tests/challenge3-final-native.txt). Earlier sandbox loopback and short source-map-read timeouts remain recorded; they are not counted as passes. Final native C3 passed all 78 tests. The corrected offline guard blocks both SDK client factories.
+
+Canonical reproduction/inspection commands (the inference budget is already exhausted; do not start a new provider batch):
+```powershell
+.\.venv\Scripts\python.exe challenges/challenge5/revalidate_judgments.py
+.\.venv\Scripts\python.exe challenges/challenge5/prepare_review.py
+.\.venv\Scripts\python.exe -m unittest discover -s challenges/challenge5 -p test_*.py -v
+```
+
+## Human review conversation demo — pending template
+
+**DEMO / REVIEW TEMPLATE. No human reply or completed review is recorded.** This can take place in the current **Codex conversation**: present real saved material, receive the human decisions/comments, then record those actual decisions. A dedicated human-review flow inside Desk has not been implemented; this documentation adds no slash command or UI.
+
+### Assistant → reviewer: real saved case q28
+
+The question, answer and judge output below are actual saved Kimi-run material, not a simulated model conversation.
+
+**Actual saved question:**
+```text
+Who approves a refund above $500, and does one dollar need approval?
+```
+
+**Actual saved Kimi answer:**
+```text
+Finance managers must approve refunds above $500.00, and yes, even a one-dollar adjustment requires explicit approval before execution. [price-adjustments-and-refunds.md#2]
+```
+
+[Full answer/debug capture](evidence/kimi-validation/q28-answer.txt). Source: [price-adjustments-and-refunds.md](../../data/policies/price-adjustments-and-refunds.md), retrieved chunk `price-adjustments-and-refunds.md#2`. Full supplied context is in the original report.
+
+**Actual source excerpts, original content/formatting:**
+
+Chunk character span [116, 205) — whitespace_and_paired_prose_bold matching:
+```text
+All refunds require **explicit approval before execution**, even a one-dollar adjustment.
+```
+
+Chunk character span [295, 348) — whitespace matching:
+```text
+Finance managers must
+
+approve amounts above $500.00.
+```
+
+**Actual saved judge assessment:**
+```json
+{
+  "claims": [
+    {
+      "text": "Finance managers must approve refunds above $500.00.",
+      "verdict": "supported",
+      "evidence": "Finance managers must approve amounts above $500.00."
+    },
+    {
+      "text": "Even a one-dollar adjustment requires explicit approval before execution.",
+      "verdict": "supported",
+      "evidence": "All refunds require explicit approval before execution, even a one-dollar adjustment."
+    }
+  ]
+}
+```
+
+**Validator status:** v1 rejected formatting; offline v2 accepts both quotations without changing words. This is not a human verdict. The draft label maps approval requirements to this source chunk; source-label review is also pending.
+
+**Review prompt template:** Compare both answer claims with the source excerpts and linked full context. Does the answer correctly state who approves refunds above $500 and whether even a one-dollar adjustment needs approval? Review the draft expected-source mapping separately. Explain disagreement or uncertainty with source references.
+
+### Human → assistant: input pending
+
+This is an unfilled form, **not an actual or hypothetical typed human verdict**:
+```text
+Finance-manager approval claim: [supported / unsupported / uncertain]
+One-dollar approval claim: [supported / unsupported / uncertain]
+Draft source-label mapping: [accept / needs correction / uncertain]
+Comment and source reference: [pending]
+Reviewer: [pending]
+Review date: [pending]
+Review status: PENDING — no human decision received
+```
+
+After an actual human reply in the Codex conversation, record only the supplied decisions, reviewer/date and comments in the canonical review packet. Asking for this demo, approving a provider batch or accepting formatting normalization does not complete human review.
+
+## Final code review and local end-to-end verification — 29 November 2026
+
+The current source was reviewed against all seven Build items, three Done When gates, two Stretch items and the three Break It prompts in the extracted PDF. Four implementation defects were fixed without changing golden labels or source data:
+
+1. **Policy dates:** explicit order-placement dates now override “current/latest/now”; mixed named/ISO notation selects the first date in the placement clause. Bare “both boxes” no longer enables version comparison. [metadata.py](../../src/advanced_rag/metadata.py).
+2. **Ledger continuity:** evaluation/demo resumes reject a different or missing report-bound ledger before client construction. [validation_budget.py](validation_budget.py).
+3. **Chunk-loop progress:** targets at/below the64-token header reserve could cause a nonadvancing loop; invalid targets now fail explicitly while default240-token chunking is unchanged. [chunking.py](../../src/advanced_rag/chunking.py).
+4. **Evidence wording:** the notebook now distinguishes fatal evaluation errors from explicitly partial judge-validation results; it does not claim every partial result exits nonzero.
+
+| Fresh verification | Actual observed result | Evidence |
+| --- | --- | --- |
+| C5 focused tests |51 PASS, including policy-date, ledger, token-loop and previous integration/validator checks | [Log](evidence/final-verification-20261129/tests/challenge5-final-datecheck.txt) |
+| C4 regressions |37 PASS | [Log](evidence/final-verification-20261129/tests/challenge4.txt) |
+| C3 native regressions |78 PASS; completed separately after the earlier runner was interrupted | [Log](evidence/final-verification-20261129/tests/challenge3-native.txt) |
+| Fresh real CPU index and retrieval |36 policy +200 product embeddings; isolated236 chunks/11 sources;40-case replay recall@5=.9750, MRR@5=.9458 | [Original fresh local phase](evidence/final-local-e2e-20261129/report.json) |
+| Date regression probes |Historical/current/both-boxes source eligibility and mixed-format order/delivery dates pass | [Seven-query smoke](evidence/final-local-e2e-20261129/smoke.json), [mixed-date CPU probe](evidence/final-verification-20261129/policy-date-mixed-format.json) |
+| Controlled SDK CLI/chat E2E |Two successful exchanges, original question +resolved intent, save/reset/load and invalid-citation rejection pass using real local retrieval | [Completed E2E](evidence/final-local-e2e-20261129-complete/report.json), [labelled mocked chat](evidence/final-local-e2e-20261129-complete/mocked-chat.txt) |
+
+Actual fresh local commands included:
+
+```powershell
+.\.venv\Scripts\python.exe challenges/challenge5/e2e_local.py --output-dir challenges/challenge5/evidence/final-local-e2e-20261129
+.\.venv\Scripts\python.exe challenges/challenge5/e2e_local.py --output-dir challenges/challenge5/evidence/final-local-e2e-20261129-complete --reuse-local-run challenges/challenge5/evidence/final-local-e2e-20261129/report.json
+```
+
+The first run completed its real local build/retrieval phase, then a controlled-provider fixture required a fee passage without explicitly asking for a fee. That failed attempt is preserved. The corrected fixture explicitly asks the fee and retains the source/version/citation checks; only mocked chat was rerun on the completed fresh index. Its answers and token values are controlled fixtures, **not new Kimi output**. Saved Kimi rewrites were reused as inputs for the40 local retrieval cases, not regenerated.
+
+**No new inference occurred.** All66 protected historical files and the naive manifest remain unchanged. Read-only reconstruction matched the persisted hashes of all8 prior live rewrites,40 original-question answers and40 actual-answer/source-context judgments. Those96 calls remain historical, with the same exhausted budget. The provider/client/prompt path was not changed by these local fixes; this is not a fresh live-provider end-to-end claim.
+
+**q16 remains open beyond its judge parser issue.** The real relevant chunk `shipping.md#2` reached the hybrid pool, but local reranking put it12th, outside keep5. The source says tracking is assigned only after dispatch; selected context omitted that fact and the saved Kimi answer refused. Fresh local replay preserves that miss. No hardcoded retrieval answer or label change hides it. Full-40 validated faithfulness and actual human spot checking remain pending. Optional PDF parsing, LLM reranking fallback and context redesign remain deferred.
+
+[Final consolidated verification](evidence/final-verification-20261129/summary.json). The entire evidence folder is local-only/ignored at the user's explicit request. All reports, ledgers and raw responses remain unchanged. Only the verified disposable `challenges/challenge5/__pycache__/` directory was removed; source, tests and meaningful records were preserved. The simple [read.md](read.md) is a walkthrough, not an audit notebook.
+
+## Remaining gates and exclusions
+
+Human label and faithfulness spot checking is pending. Offline v2 recovered the 18 formatting cases; q16 remains rejected and full-40 validated faithfulness is unavailable. Output cleanup and a fresh live-provider run remain deferred. The separately attributed fresh local/mocked E2E checks above used no new inference. Do not mark the entire challenge complete.
+
+LLM reranking fallback, context-window redesign/window scoring and optional PDF/layout parsing remain deferred. Oversized input errors remain explicit; no silent evidence truncation or skipping was introduced. The full catalog, separate advanced module/index, naive baseline, eight-command menu and Markdown-only ingest contract remain intact. No branch change, commit, tag, push or cloud resource change was made.
+
+## Actual historical CLI/dispatcher answers
+
+
+The following are exact original-account Claude responses from the real Desk dispatcher with provider streaming I/O on 28 November. The current default task route is Kimi, so these are explicitly historical outcomes, not claims that Kimi produced them. Full debug context, source IDs and usage are in the linked captures.
+
+### q01
+
+Typed question / captured dispatcher input:
+
+```text
+What is the current unopened stock return window and restocking fee?
+```
+
+Actual response:
+
+```text
+The current policy is Meridian Supply Co. - Returns Policy Update, POL-011, Version 2.0, effective 2025-10-01. It is the newer update. [returns-2025-10.md#1]
+
+- **Return window:** Unopened, unused stock products may be requested for return within 45 calendar days after delivery. The day after delivery is day one, and a request received on day 45 qualifies for review. [returns-2025-10.md#1]
+- **Restocking fee:** A 10% restocking fee applies to a discretionary return of conforming goods. It is calculated on the net merchandise value paid for the returned quantity, after the original bulk discount. [returns-2025-10.md#2]
+
+This version applies to orders placed on or after October 1, 2025. Earlier orders are assessed under the version in force on the order date. [returns-2025-10.md#1]
+
+The restocking fee does not apply to verified fulfillment errors, transit damage, or accepted warranty defects. [returns-2025-10.md#2]
+```
+
+[Full capture](evidence/provider-validation/q01-answer.txt).
+
+### q02
+
+Typed question / captured dispatcher input:
+
+```text
+For an order placed on September 15, 2025, what are the return window and fee?
+```
+
+Actual response:
+
+```text
+For an order placed on September 15, 2025, the applicable policy is the Returns Policy, POL-001, Version 1.0, effective 2025-01-01. It covers orders placed from January 1 through September 30, 2025, and the original order date selects the version [returns-2025-01.md#1].
+
+- **Return window:** Unopened, unused stock products may be requested for return within 30 calendar days after delivery. The day after delivery is day one, and a request received on day 30 is inside the window [returns-2025-01.md#1].
+- **Fee:** A 15% restocking fee applies to a discretionary return of conforming goods. It is calculated on the net merchandise value actually paid for the returned quantity, after its original bulk discount [returns-2025-01.md#2].
+- **Other charges:** Original outbound shipping is not refundable for a change of mind, and the customer pays return freight [returns-2025-01.md#2].
+- **Fee exceptions:** The restocking fee does not apply to verified shipping damage, a fulfillment error, or an accepted warranty claim [returns-2025-01.md#2].
+```
+
+[Full capture](evidence/provider-validation/q02-answer.txt).
+
+### q03
+
+Typed question / captured dispatcher input:
+
+```text
+Compare January and October 2025 return windows and restocking fees.
+```
+
+Actual response:
+
+```text
+**Comparison of the two 2025 returns policy versions**
+
+| | January 2025 (POL-001, v1.0, effective 2025-01-01) | October 2025 (POL-011, v2.0, effective 2025-10-01, the newer update) |
+|---|---|---|
+| **Return window** | 30 calendar days after delivery [returns-2025-01.md#1] | 45 calendar days after delivery [returns-2025-10.md#1] |
+| **Restocking fee** | 15% on a discretionary return of conforming goods [returns-2025-01.md#2] | 10% on a discretionary return of conforming goods [returns-2025-10.md#2] |
+
+**Which version applies**
+- v1.0 applies to orders placed from January 1 through September 30, 2025 [returns-2025-01.md#1].
+- v2.0 applies to orders placed on or after October 1, 2025 [returns-2025-10.md#1].
+- The order placement date selects the version, and delivery starts the return clock [returns-2025-10.md#1]. An earlier order is assessed under the version in force on its order date, even if delivery or the return request comes after October 1 [returns-2025-10.md#1].
+
+**Unchanged between versions**
+- Both versions calculate the fee on the net merchandise value paid for the returned quantity, after the original bulk discount [returns-2025-01.md#2][returns-2025-10.md#2].
+- Neither refunds original outbound shipping for a change of mind, and the customer pays return freight [returns-2025-01.md#2][returns-2025-10.md#2].
+- Neither charges a restocking fee for verified fulfillment errors or shipping/transit damage, or for accepted warranty claims [returns-2025-01.md#2][returns-2025-10.md#2].
+
+**Day counting**
+- In v1.0, the day after delivery is day one, and a request on day 30 is inside the window [returns-2025-01.md#1].
+- In v2.0, the day after delivery is day one, and a request on day 45 qualifies for review. A request on day 46 requires an exception decision [returns-2025-10.md#1].
+```
+
+[Full capture](evidence/provider-validation/q03-answer.txt).

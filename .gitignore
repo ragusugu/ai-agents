@@ -19,3 +19,7 @@ destination/
 # Local policy index, downloaded embedding model and isolated ingest evidence
 .desk/
 /src/naive_rag/rag_db/
+/src/advanced_rag/rag_db/
+
+# User-selected local-only Challenge 5 evidence: preserve files, hide Git noise.
+/challenges/challenge5/evidence/

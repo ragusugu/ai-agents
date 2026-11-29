@@ -1,6 +1,8 @@
 # Runtime dependencies, pinned for this learning project.
 boto3==1.44.7
 botocore==1.44.7
+# Required by botocore's existing AWS login-session credential provider.
+awscrt==0.38.0
 pydantic==2.12.5
 prompt-toolkit==3.0.52
 rich==14.1.0
@@ -11,3 +13,7 @@ onnxruntime==1.32.0
 chromadb==1.5.9
 tokenizers==0.23.3
 numpy==2.5.5
+
+# Challenge 5 local cross-encoder uses existing ONNX/tokenizers/NumPy pins above.
+# Pin the already-installed Hub client used directly for the selected model cache.
+huggingface-hub==1.33.0

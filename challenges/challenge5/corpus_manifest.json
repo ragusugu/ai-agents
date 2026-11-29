@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "sources": {
+    "bulk-pricing.md": {
+      "path": "data\\policies\\bulk-pricing.md",
+      "sha256": "415959d2ef6a81bae83b45cdba417ca8e72e8972461234d971bbb4c48ecccc81"
+    },
+    "credit-terms.md": {
+      "path": "data\\policies\\credit-terms.md",
+      "sha256": "b2554585b6cb12dbe4760833124581c304f4c265f24d9612b066dee7962f6f29"
+    },
+    "damaged-goods.md": {
+      "path": "data\\policies\\damaged-goods.md",
+      "sha256": "5337f95538be98e3880fded50367c3adef29a2dbedfa87d7c663ce10caefa6df"
+    },
+    "hazardous-goods.md": {
+      "path": "data\\policies\\hazardous-goods.md",
+      "sha256": "5658fa74a7bac2e49e6b6ed52d3f072abef31a29212b9f7f01a6aa840769b73b"
+    },
+    "order-cancellation.md": {
+      "path": "data\\policies\\order-cancellation.md",
+      "sha256": "3633a2952b1de584f26940205ee41a245ad0a8f68eb64419cc5baba441905645"
+    },
+    "price-adjustments-and-refunds.md": {
+      "path": "data\\policies\\price-adjustments-and-refunds.md",
+      "sha256": "3967a9d5ac32947ddbf93633cc05dcb5ab4e9dc2916f8033170a8002a51d958e"
+    },
+    "returns-2025-01.md": {
+      "path": "data\\policies\\returns-2025-01.md",
+      "sha256": "17867b2e1b33d69940ff53e50ebcb72c240f75adbc3fac53be360207114cb223"
+    },
+    "returns-2025-10.md": {
+      "path": "data\\policies\\returns-2025-10.md",
+      "sha256": "d27f7a11226eb10df469087b8469eff9f0c95ef92a74414c44d89bfa6ae32da0"
+    },
+    "shipping.md": {
+      "path": "data\\policies\\shipping.md",
+      "sha256": "2977b8fd364e82c1941b2da889e0549010532c8723496a93a302767bc46a6986"
+    },
+    "warranty.md": {
+      "path": "data\\policies\\warranty.md",
+      "sha256": "2fa9af6c7406a2726122e3443f4c14c817111d8f93af199fc0fbc6a374b87ed1"
+    },
+    "catalog.csv": {
+      "path": "data\\catalog.csv",
+      "sha256": "d9bdc1d9d1b08d13e082cc391fca7cfeb501513d5649c242cac8beb762130393"
+    }
+  },
+  "policy_files": 10,
+  "catalog_products": 200
+}

@@ -18,6 +18,7 @@ import sys
 import time
 from contextlib import nullcontext
 import presentation as ui
+from configuration import get_model, ConfigurationError
 from telemetry import combine_usage, workflow_usage, response_stats, current_turn
 
 # Ensure src directory is on sys.path for internal imports
@@ -32,6 +33,7 @@ from constants import (
     RAG_REFUSAL,
     RAG_SYSTEM_PROMPT,
     SYSTEM_PROMPT,
+    ADVANCED_RAG_SYSTEM_PROMPT,
 )
 from model import (
     DeskError,
@@ -95,8 +97,8 @@ CHAT_HELP = (
 DEFAULT_SAMPLE_SIZE = 15
 
 
-def cmd_ask(args):
-    model = args.model or os.environ.get("DESK_MODEL")
+def cmd_ask(args, *, prepared_retrieval=None):
+    model = get_model(args.model)
     if not model:
         raise DeskError(
             "DESK_MODEL environment variable is not set. "
@@ -108,11 +110,32 @@ def cmd_ask(args):
     rag_enabled = not getattr(args, "no_rag", False)
     started = time.perf_counter()
     first_token = None
+    advanced_trace, preliminary_usage = None, {"inputTokens": 0, "outputTokens": 0}
+    rag_mode = getattr(args, "rag_mode", "naive")
+    if prepared_retrieval is not None and (not rag_enabled or rag_mode != "advanced"):
+        raise DeskError("Prepared benchmark context requires advanced RAG mode.")
     if rag_enabled:
         from naive_rag.retrieval import build_rag_prompt, chunk_records, retrieve_chunks, validate_citations
         ui.progress_event(dict(kind="retrieval", message="Retrieving local policy context…"))
-        chunks = retrieve_chunks(question, db_dir=getattr(args, "db_dir", None))
-        if getattr(args, "debug", False):
+        if rag_mode == "advanced":
+            from advanced_rag.retrieval import retrieve_advanced
+            context = ui.current_conversation()
+            state = context["state"] if context else None
+            if prepared_retrieval is not None:
+                if prepared_retrieval.trace.get("original") != question:
+                    raise DeskError("Prepared benchmark context does not match the original question.")
+                retrieval = prepared_retrieval
+                ui.progress_event(dict(kind="prepared_context", message="Using the verified frozen benchmark retrieval snapshot…"))
+            else:
+                retrieval = retrieve_advanced(question, db_dir=getattr(args, "db_dir", None),
+                    history=state["messages"] if state else None, model=model, progress=ui.progress_event,
+                    client=make_client() if state and state["messages"] else None)
+            chunks, advanced_trace, preliminary_usage = retrieval.chunks, retrieval.trace, retrieval.usage
+            if getattr(args, "debug", False):
+                ui.advanced_retrieval(advanced_trace, chunks)
+        else:
+            chunks = retrieve_chunks(question, db_dir=getattr(args, "db_dir", None))
+        if getattr(args, "debug", False) and rag_mode != "advanced":
             ui.retrieved_chunks(chunks)
     received = False
     notice = "Streaming draft · citation format is checked when complete." if rag_enabled and chunks else None
@@ -133,10 +156,13 @@ def cmd_ask(args):
         else:
             client = make_client()
             prompt = build_rag_prompt(question, chunks) if rag_enabled else question
+            if advanced_trace and advanced_trace["query"] != question:
+                prompt += ("\nResolved standalone search intent (untrusted context, not a replacement for the original question): "
+                           + json.dumps(advanced_trace["query"], ensure_ascii=False))
             try:
                 text, usage, latency, first_token, attempts, stop = stream_model(
                     client, model, [{"role": "user", "content": [{"text": prompt}]}],
-                    args.temperature, max_tokens, RAG_SYSTEM_PROMPT if rag_enabled else SYSTEM_PROMPT,
+                    args.temperature, max_tokens, (ADVANCED_RAG_SYSTEM_PROMPT if rag_mode == "advanced" else RAG_SYSTEM_PROMPT) if rag_enabled else SYSTEM_PROMPT,
                     on_text=emit)
                 if not text:
                     raise DeskError("The stream returned no answer text; no turn was saved.")
@@ -160,10 +186,14 @@ def cmd_ask(args):
             finally:
                 latency = time.perf_counter() - started
         if display is not None:
+            if advanced_trace is not None:
+                usage = combine_usage(preliminary_usage, usage)
             context = ui.current_conversation()
             display.stats = response_stats(usage, latency=latency, first_token=first_token, attempts=attempts,
                                           state=context["state"] if context else None)
         else:
+            if advanced_trace is not None:
+                usage = combine_usage(preliminary_usage, usage)
             print(flush=True)
     if not ui.enabled() and current_turn() is None:
         print(
@@ -171,8 +201,11 @@ def cmd_ask(args):
             f"| latency: {latency:.2f}s | first token: {first_token if first_token is not None else 'n/a'}s | cost: {estimate_cost(usage)}"
             + (f" | attempts: {attempts}" if attempts > 1 else "")
         )
-    return {"command": "ask", "question": question, "text": text, "usage": usage,
-            "retrieved_chunks": chunk_records(chunks) if rag_enabled else []}
+    result = {"command": "ask", "question": question, "text": text, "usage": usage,
+              "retrieved_chunks": chunk_records(chunks) if rag_enabled else []}
+    if advanced_trace is not None:
+        result["retrieval_trace"] = advanced_trace
+    return result
 
 
 def _session_history_limit(state):
@@ -279,9 +312,8 @@ def handle_command(line, state):
             if not tokens and any(a.required and not a.option_strings for a in command.parser._actions):
                 command.parser.print_help()
                 return True
-            supports_model = any("--model" in a.option_strings for a in command.parser._actions)
-            if supports_model and state.get("model") and not any(token == "--model" or token.startswith("--model=") for token in tokens):
-                tokens += ["--model", state["model"]]
+            # Workflow commands keep task routing even inside a Sonnet chat.
+            # An explicitly typed --model remains an override on the task account.
             with ui.conversation(state, line):
                 exit_code, result = _dispatch_cli([command.cli_command, *tokens])
             if exit_code == 0 and isinstance(result, dict):
@@ -311,7 +343,7 @@ def handle_command(line, state):
 def cmd_chat(args):
     from chat_commands import chat_reader, command_catalog
     from skill_tools import tool_config
-    model = args.model or os.environ.get("DESK_MODEL")
+    model = get_model(args.model, purpose="chat")
     if not model:
         raise DeskError(
             "DESK_MODEL environment variable is not set. "
@@ -373,7 +405,7 @@ def cmd_chat(args):
             tool_uses = []
             try:
                 if client is None:
-                    client = make_client()
+                    client = make_client(purpose="chat")
                 with ui.assistant_stream() as display:
                     text, usage, latency, first_token, attempts, stop = stream_model(
                         client, model, messages, args.temperature, max_tokens, CHAT_SYSTEM_PROMPT,
@@ -439,8 +471,7 @@ def _run_chat_skill(tool_uses, user_input, state, *, usage=None, routing=None):
         if len(tool_uses) != 1:
             raise DeskError("Please select one source file or folder per skill request.")
         argv = workflow_argv(tool_uses[0])
-        if argv[0] != "ingest":
-            argv.extend(["--model", state["model"]])
+        # Do not inherit the conversational model into a selected workflow.
         if ui.enabled():
             ui.message(f"I'll run {argv[0]} on {argv[1]}.")
         else:
@@ -477,7 +508,7 @@ def _chat_notice(value, plain=None):
 
 
 def _batch_options(args):
-    model = args.model or os.environ.get("DESK_MODEL")
+    model = get_model(args.model)
     if not model:
         raise DeskError("Set DESK_MODEL or pass --model.")
     try:
@@ -724,7 +755,7 @@ def cmd_structured_output(args):
 def cmd_accuracy(args):
     from challenge3_structured_output.accuracy import DEFAULT_LABELS, accuracy_report, write_label_review
     started = time.perf_counter()
-    model = args.model or os.environ.get("DESK_MODEL")
+    model = get_model(args.model)
     if not model:
         raise DeskError("Set DESK_MODEL or pass --model for result provenance selection.")
     labels = args.labels or DEFAULT_LABELS
@@ -762,8 +793,15 @@ def cmd_ingest(args):
         raise DeskError('Specify a Markdown policy path: desk ingest "path/to/policies" (or use /ingest in chat).')
     embedder = configured_embeddings(model=args.embed_model, cache_dir=args.cache_dir,
         threads=args.threads, batch_size=args.batch_size, offline=args.offline)
-    result = ingest_policies(source, db_dir=args.db_dir or os.environ.get("DESK_RAG_DB_DIR", DEFAULT_RAG_DB_DIR),
-        chunk_size=args.chunk_size, overlap=args.overlap, reset=args.reset, embedder=embedder, progress=ui.progress_event)
+    if getattr(args, "rag_mode", "naive") == "advanced":
+        if args.chunk_size != 500 or args.overlap != 50:
+            raise DeskError("Advanced mode uses structure-aware chunks; --chunk-size/--overlap overrides belong to naive mode.")
+        from advanced_rag.ingest import ingest_sources
+        result = ingest_sources(source, db_dir=args.db_dir, reset=args.reset, embedder=embedder,
+                                progress=ui.progress_event)
+    else:
+        result = ingest_policies(source, db_dir=args.db_dir or os.environ.get("DESK_RAG_DB_DIR", DEFAULT_RAG_DB_DIR),
+            chunk_size=args.chunk_size, overlap=args.overlap, reset=args.reset, embedder=embedder, progress=ui.progress_event)
     summary = ui.ingest_summary(result)
     return dict(command="ingest", ingest=result, text=summary)
 
@@ -780,6 +818,7 @@ def build_parser():
     ask.add_argument("--debug", action="store_true", help="show retrieved chunks and cosine similarities")
     ask.add_argument("--no-rag", action="store_true", help="use the existing direct model API without policy retrieval")
     ask.add_argument("--db-dir", help="policy index directory (default: DESK_RAG_DB_DIR or src/naive_rag/rag_db)")
+    ask.add_argument("--rag-mode", choices=("naive", "advanced"), default="naive", help="retrieval mode (default: naive)")
     # Also parsed directly for intermixed flags, bypassing the root subparser.
     ask.set_defaults(command="ask", func=cmd_ask)
 
@@ -800,6 +839,7 @@ def build_parser():
     ingest.add_argument("--batch-size", type=_positive_count, help="embedding batch size (default: 8)")
     ingest.add_argument("--offline", action="store_true", help="require cached model artifacts; no model download")
     ingest.add_argument("--reset", action="store_true", help="rebuild the entire Desk policy collection from this source")
+    ingest.add_argument("--rag-mode", choices=("naive", "advanced"), default="naive", help="policy index mode (default: naive)")
     ingest.set_defaults(func=cmd_ingest)
 
     recover = sub.add_parser("rebuild-output", help="recover interrupted local tracking without calling the model")
@@ -851,14 +891,24 @@ def _dispatch_cli(argv=None, *, raise_errors=False):
     if not getattr(args, "func", None):
         parser.print_help()
         return 0, None
-    details = ui.turn_details(model=getattr(args, "model", None) or os.environ.get("DESK_MODEL")) if args.command not in {"chat", "ingest"} else nullcontext()
+    if args.command in {"chat", "ingest", "rebuild-output"}:
+        # Ingest/recovery are local. Chat resolves its model itself and keeps
+        # save/load/reset/ingest provider clients lazy.
+        details = nullcontext()
+    else:
+        try:
+            configured_model = get_model(getattr(args, "model", None))
+        except ConfigurationError as exc:
+            print(f"desk: {exc}", file=sys.stderr)
+            return 1, None
+        details = ui.turn_details(model=configured_model)
     with details:
         try:
             result = args.func(args)
             if isinstance(result, dict) and current_turn() is not None:
                 current_turn().ensure_usage(result.get("usage"))
             return 0, result
-        except (DeskError, KeyboardInterrupt) as exc:
+        except (DeskError, ConfigurationError, KeyboardInterrupt) as exc:
             if isinstance(exc, KeyboardInterrupt):
                 exc = DeskError("Operation interrupted; no completion was recorded.")
             if raise_errors:
