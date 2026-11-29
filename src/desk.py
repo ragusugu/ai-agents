@@ -11,6 +11,7 @@ Provider: Amazon Bedrock via the raw boto3 SDK (Converse / ConverseStream API).
 """
 
 import argparse
+from copy import deepcopy
 import json
 import os
 import shlex
@@ -41,6 +42,7 @@ from model import (
     estimate_cost,
     make_client,
     stream_model,
+    stream_tool_turn,
 )
 from session import (
     _estimate_tokens,
@@ -98,6 +100,10 @@ DEFAULT_SAMPLE_SIZE = 15
 
 
 def cmd_ask(args, *, prepared_retrieval=None):
+    if getattr(args, "tools", False):
+        if prepared_retrieval is not None or getattr(args, "no_rag", False):
+            raise DeskError("--tools cannot use prepared retrieval or --no-rag; policy search is an explicit tool.")
+        return cmd_tool_ask(args)
     model = get_model(args.model)
     if not model:
         raise DeskError(
@@ -205,6 +211,48 @@ def cmd_ask(args, *, prepared_retrieval=None):
               "retrieved_chunks": chunk_records(chunks) if rag_enabled else []}
     if advanced_trace is not None:
         result["retrieval_trace"] = advanced_trace
+    return result
+
+
+def cmd_tool_ask(args):
+    from tool_calling.backends import Backends
+    from tool_calling.registry import Registry
+    from tool_calling.round_trip import run
+    model = get_model(args.model, purpose="task")
+    if not model:
+        raise DeskError("Configure a task model before using --tools.")
+    question = " ".join(args.question) if isinstance(args.question, list) else args.question
+    context = ui.current_conversation()
+    history = context["state"]["messages"] if context else None
+    registry = Registry(backends=Backends(db_dir=getattr(args, 'db_dir', None)))
+    output_limit = int(os.environ.get('DESK_MAX_TOKENS', '1024'))
+    if not 1 <= output_limit <= 4096:
+        raise DeskError('Explicit --tools output limit must be between 1 and 4096 tokens per request.')
+    received = False
+    with ui.assistant_stream(notice="Tool answer draft · final citation format is checked before saving.") as display:
+        def emit(text):
+            nonlocal received
+            received = True
+            if display is not None: display.write(text)
+            else: print(text, end="", flush=True)
+        try:
+            result = run(question, client=make_client(single_attempt=True, purpose="task"), model=model,
+                registry=registry, history=history, max_tokens=output_limit,
+                temperature=args.temperature, on_text=emit, progress=ui.progress_event)
+            if not received:
+                # A no-tool selection response is displayed once, never simulated as deltas.
+                emit(result['text'])
+            if display is not None:
+                display.stats = response_stats(result['usage'])
+        except (DeskError, KeyboardInterrupt) as exc:
+            message = "Tool request interrupted; draft not saved." if isinstance(exc, KeyboardInterrupt) else str(exc)
+            if 'not saved' not in message: message += ' Draft rejected and not saved.'
+            if display is not None: display.failure_notice = message
+            elif received: print(flush=True)
+            raise DeskError(message) from exc
+    if display is None: print(flush=True)
+    if getattr(args, 'debug', False):
+        ui.message(json.dumps({'tool_calls': result['tool_calls'], 'tool_log': result['tool_log']}, ensure_ascii=False), title='Tool trace')
     return result
 
 
@@ -342,7 +390,18 @@ def handle_command(line, state):
 
 def cmd_chat(args):
     from chat_commands import chat_reader, command_catalog
-    from skill_tools import tool_config
+    from skill_tools import tool_config as skill_tool_config
+    from tool_calling.contracts import tool_config as business_tool_config
+    from tool_calling.registry import Registry
+    from tool_calling.round_trip import run as complete_tool_round, PROMPT as BUSINESS_PROMPT
+    configuration = {'tools': skill_tool_config()['tools'] + business_tool_config()['tools']}
+    system_prompt = CHAT_SYSTEM_PROMPT + '\n' + BUSINESS_PROMPT + (
+        '\nFor ordinary conversation, answer normally without tools. For an order, stock, catalog, '
+        'calculation or policy question, choose the relevant native business tool(s); the user needs no '
+        'slash command or option. Do not call every tool. The one-skill-per-turn rule applies to '
+        'structured_output and ingest_policies only; business tools may form an independent batch. '
+        'Do not combine a skill workflow with business tools in the same batch.'
+    )
     model = get_model(args.model, purpose="chat")
     if not model:
         raise DeskError(
@@ -403,20 +462,51 @@ def cmd_chat(args):
 
             print()
             tool_uses = []
+            registry = None
+            received = False
             try:
                 if client is None:
-                    client = make_client(purpose="chat")
-                with ui.assistant_stream() as display:
-                    text, usage, latency, first_token, attempts, stop = stream_model(
-                        client, model, messages, args.temperature, max_tokens, CHAT_SYSTEM_PROMPT,
-                        tool_config=tool_config(), tool_uses=tool_uses,
-                        on_text=display.write if display is not None else None,
-                    )
+                    client = make_client(single_attempt=True, purpose="chat")
+                with ui.assistant_stream(notice='Conversation draft · tool results and citations checked before saving.') as display:
+                    def emit(value):
+                        nonlocal received
+                        received = True
+                        if display is not None: display.write(value)
+                        else: print(value, end='', flush=True)
+                    started = time.perf_counter()
+                    first = stream_tool_turn(client, model, deepcopy(messages), max_tokens, system_prompt,
+                        tool_config=configuration, temperature=args.temperature, on_text=emit)
+                    tool_uses = [b['toolUse'] for b in first['message']['content'] if 'toolUse' in b]
+                    skill_only = bool(tool_uses) and all(c['name'] in {'structured_output','ingest_policies'} for c in tool_uses)
+                    usage, attempts, stop = first['usage'], 1, first['stop']
+                    text = ''.join(b['text'] for b in first['message']['content'] if 'text' in b)
+                    if not skill_only:
+                        registry = Registry()
+                        result = complete_tool_round(user_input, client=client, model=model,
+                            registry=registry, history=messages[:-1], selection=first,
+                            configuration=configuration, system_prompt=system_prompt,
+                            max_tokens=max_tokens, temperature=args.temperature,
+                            on_text=emit, progress=ui.progress_event)
+                        text, usage = result['text'], result['usage']
+                        attempts, stop = result['provider_requests'], 'end_turn'
+                        tool_uses = []  # Completed business requests never enter the skill dispatcher.
+                    latency, first_token = time.perf_counter()-started, None
                     if display is not None:
                         display.discard = bool(tool_uses)
                         display.stats = response_stats(usage, latency=latency, first_token=first_token, attempts=attempts, state=state)
                         display.stats.update(context_tokens=_estimate_tokens(messages), context_limit=history_limit)
-            except DeskError as err:
+            except (DeskError, KeyboardInterrupt) as err:
+                if registry is None and getattr(err, 'tool_requests', None):
+                    registry = Registry()
+                    try:
+                        for request in err.tool_requests:
+                            registry.record({'event': 'rejected_protocol_call', **request})
+                    except DeskError as audit_error:
+                        err = audit_error
+                if isinstance(err, KeyboardInterrupt):
+                    err = DeskError('Conversation interrupted; displayed draft not saved.')
+                if 'not saved' not in str(err):
+                    err = DeskError(str(err) + ' Displayed draft rejected and not saved.')
                 if ui.enabled():
                     ui.message(str(err), title="Desk · Couldn't complete", error=True)
                 else:
@@ -817,8 +907,9 @@ def build_parser():
     ask.add_argument("--temperature", type=float, help="sampling temperature (e.g. 0 or 1)")
     ask.add_argument("--debug", action="store_true", help="show retrieved chunks and cosine similarities")
     ask.add_argument("--no-rag", action="store_true", help="use the existing direct model API without policy retrieval")
-    ask.add_argument("--db-dir", help="policy index directory (default: DESK_RAG_DB_DIR or src/naive_rag/rag_db)")
-    ask.add_argument("--rag-mode", choices=("naive", "advanced"), default="naive", help="retrieval mode (default: naive)")
+    ask.add_argument("--tools", action="store_true", help="opt in to one round of business tools")
+    ask.add_argument("--db-dir", help="retrieval index directory; --tools uses the advanced policy index")
+    ask.add_argument("--rag-mode", choices=("naive", "advanced"), default="naive", help="ordinary ask retrieval mode (default: naive); --tools searches advanced policies explicitly")
     # Also parsed directly for intermixed flags, bypassing the root subparser.
     ask.set_defaults(command="ask", func=cmd_ask)
 

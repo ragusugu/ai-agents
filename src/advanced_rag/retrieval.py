@@ -24,7 +24,8 @@ class RetrievalResult:
 
 
 def retrieve_advanced(question, *, db_dir=None, embedder=None, reranker=None, history=None,
-                      model=None, rewrite=True, hybrid=True, rerank=True, filter_dates=True, client=None, progress=None):
+                      model=None, rewrite=True, hybrid=True, rerank=True, filter_dates=True, client=None, progress=None,
+                      policies_only=False):
     if not isinstance(question, str) or not question.strip():
         raise DeskError("The advanced RAG question must not be empty.")
     started = time.perf_counter()
@@ -47,6 +48,8 @@ def retrieve_advanced(question, *, db_dir=None, embedder=None, reranker=None, hi
             config = index_config(embedder, saved["config"]["strategy"])
             files, records, provenance = inspect_snapshot(store, config)
             eligible = applicable_ids(query, provenance) if filter_dates else set(records)
+            if policies_only:
+                eligible = {cid for cid in eligible if provenance[cid]["kind"] == "policy"}
             if not eligible:
                 return RetrievalResult([], dict(query=query, rewrite=rewritten, elapsed_s=time.perf_counter() - started), usage)
             vector = validate_vectors([embedder.embed_query(query)], 1, embedder.dimension)[0]
@@ -77,6 +80,8 @@ def retrieve_advanced(question, *, db_dir=None, embedder=None, reranker=None, hi
             selected=[c.chunk_id for c in selected], reranker=ranked.fingerprint if ranked else None,
             rerank_elapsed_s=ranked.elapsed_s if ranked else 0.0, filter_dates=filter_dates,
             elapsed_s=time.perf_counter() - started, provider_requests_for_reranking=0, **snapshot)
+        if policies_only:
+            trace["policies_only"] = True
         return RetrievalResult(selected, trace, usage)
     except DeskError:
         raise

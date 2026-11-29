@@ -279,7 +279,11 @@ class IntegrationTests(unittest.TestCase):
                 kwargs["on_text"](answer)
             return answer,dict(inputTokens=1,outputTokens=1),.1,.01,1,"end_turn"
         retrieval=RetrievalResult([chunk()],dict(query="return policy"),dict(inputTokens=0,outputTokens=0))
-        with patch.dict(os.environ,routing),patch.object(desk,"make_client",side_effect=client),patch.object(desk,"stream_model",side_effect=stream),patch("advanced_rag.retrieval.retrieve_advanced",return_value=retrieval),patch("chat_commands.chat_reader",return_value=iter(["hello","/ask return policy --rag-mode advanced","/exit"]).__next__),contextlib.redirect_stdout(io.StringIO()):
+        def native(c,m,messages,*args,**kwargs):
+            calls.append((c['account'],m))
+            if kwargs.get('on_text'): kwargs['on_text']('Hello')
+            return dict(message={'role':'assistant','content':[{'text':'Hello'}]},usage=dict(inputTokens=1,outputTokens=1),stop='end_turn',elapsed_s=.1)
+        with patch.dict(os.environ,routing),patch.object(desk,"make_client",side_effect=client),patch.object(desk,"stream_model",side_effect=stream),patch.object(desk,'stream_tool_turn',side_effect=native),patch("advanced_rag.retrieval.retrieve_advanced",return_value=retrieval),patch("chat_commands.chat_reader",return_value=iter(["hello","/ask return policy --rag-mode advanced","/exit"]).__next__),contextlib.redirect_stdout(io.StringIO()):
             # chat_reader normally accepts the prompt argument.
             with patch("chat_commands.chat_reader",return_value=lambda prompt: next(inputs)):
                 inputs=iter(["hello","/ask return policy --rag-mode advanced","/exit"])

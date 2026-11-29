@@ -283,6 +283,110 @@ def stream_model(client, model, messages, temperature, max_tokens, system_prompt
     )
 
 
+def stream_tool_turn(client, model, messages, max_tokens, system_prompt, *, tool_config,
+                     temperature=None, on_text=None):
+    """One SDK request, no hidden retry; retain native replay blocks including signatures.
+
+    Deliberately separate from the established chat/skill stream contract. Reasoning
+    stays in ephemeral replay memory, never in tool logs or canonical session text.
+    """
+    started = time.perf_counter()
+    inference = {"maxTokens": max_tokens}
+    if temperature is not None:
+        inference["temperature"] = temperature
+    stream = None
+    observed = False
+    blocks = {}
+    try:
+        response = client.converse_stream(modelId=model, messages=messages,
+            system=[{"text": system_prompt}], toolConfig=tool_config, inferenceConfig=inference)
+        stream = response['stream']
+        blocks, closed, stop, usage = {}, set(), None, None
+        for event in stream:
+            if stop is not None and any(key in event for key in ('messageStart', 'contentBlockStart', 'contentBlockDelta', 'contentBlockStop')):
+                raise DeskError('Response content arrived after message completion.')
+            if any(key.endswith('Exception') for key in event):
+                raise DeskError("The tool response stream failed; no completion was accepted.")
+            if 'messageStart' in event:
+                if event['messageStart'].get('role') != 'assistant':
+                    raise DeskError('Unexpected response role.')
+            elif 'contentBlockStart' in event:
+                b = event['contentBlockStart']; index = b['contentBlockIndex']
+                start = b['start']
+                if index in blocks or set(start) != {'toolUse'}:
+                    raise DeskError('Malformed tool block start.')
+                blocks[index] = {'toolUse': {**start['toolUse'], 'input': ''}}
+            elif 'contentBlockDelta' in event:
+                b = event['contentBlockDelta']; index = b['contentBlockIndex']; delta = b['delta']
+                if index in closed or len(delta) != 1:
+                    raise DeskError('Malformed response block delta.')
+                target = blocks.setdefault(index, {})
+                if 'text' in delta:
+                    if target and set(target) != {'text'}: raise DeskError('Mixed response block types.')
+                    target['text'] = target.get('text', '') + delta['text']
+                    if on_text is not None: on_text(delta['text'])
+                elif 'toolUse' in delta:
+                    if set(target) != {'toolUse'}: raise DeskError('Tool input lacks a start block.')
+                    target['toolUse']['input'] += delta['toolUse']['input']
+                elif 'reasoningContent' in delta:
+                    if target and set(target) != {'reasoningContent'}: raise DeskError('Mixed reasoning block types.')
+                    reasoning = target.setdefault('reasoningContent', {})
+                    for key, value in delta['reasoningContent'].items():
+                        if key == 'redactedContent': reasoning[key] = reasoning.get(key, b'') + value
+                        elif key in {'text', 'signature'}:
+                            text = reasoning.setdefault('reasoningText', {})
+                            text[key] = text.get(key, '') + value
+                        else: raise DeskError('Unsupported reasoning block.')
+                else:
+                    raise DeskError('Unsupported response content; no replay or completion accepted.')
+            elif 'contentBlockStop' in event:
+                index = event['contentBlockStop']['contentBlockIndex']
+                if index not in blocks or index in closed: raise DeskError('Malformed block completion.')
+                closed.add(index)
+            elif 'messageStop' in event:
+                if stop is not None: raise DeskError('Duplicate response completion.')
+                stop = event['messageStop']['stopReason']
+            elif 'metadata' in event:
+                if usage is not None: raise DeskError('Duplicate response usage event.')
+                usage = event['metadata'].get('usage', {})
+                if not {'inputTokens', 'outputTokens'} <= usage.keys(): raise DeskError('Missing tool-response token usage.')
+                note_response(usage, started=started, attempts=1)
+                observed = True
+        if stop not in {'end_turn', 'tool_use'} or not blocks or set(blocks) != closed or usage is None:
+            raise DeskError('Incomplete tool response; displayed draft was not accepted.')
+        content = [blocks[i] for i in sorted(blocks)]
+        def json_object(pairs):
+            value = {}
+            for key, item in pairs:
+                if key in value: raise ValueError('duplicate JSON key')
+                value[key] = item
+            return value
+        for block in content:
+            if 'toolUse' in block:
+                try:
+                    block['toolUse']['input'] = json.loads(block['toolUse']['input'],
+                        object_pairs_hook=json_object,
+                        parse_constant=lambda _: (_ for _ in ()).throw(ValueError('nonfinite JSON')))
+                except (ValueError, TypeError) as exc:
+                    raise DeskError('Malformed tool JSON; no tools executed.') from exc
+        tools = [b['toolUse'] for b in content if 'toolUse' in b]
+        if bool(tools) != (stop == 'tool_use'):
+            raise DeskError('Tool calls and stop reason disagree.')
+        return {"message": {"role": "assistant", "content": content}, "usage": usage,
+                "stop": stop, "elapsed_s": time.perf_counter()-started}
+    except DeskError as exc:
+        exc.tool_requests = [{'call_id': b['toolUse'].get('toolUseId'), 'tool': b['toolUse'].get('name')}
+                             for b in blocks.values() if 'toolUse' in b]
+        raise
+    except (BotoCoreError, ClientError, KeyError, TypeError, ValueError) as exc:
+        raise DeskError('Tool provider request/protocol failed; no retry or alternate model was used.') from exc
+    finally:
+        if stream is not None:
+            close = getattr(stream, 'close', None)
+            if close: close()
+        if not observed: note_failure(1)
+
+
 def estimate_cost(usage):
     p_in = os.environ.get("DESK_PRICE_IN")
     p_out = os.environ.get("DESK_PRICE_OUT")

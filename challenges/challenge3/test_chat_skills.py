@@ -45,6 +45,7 @@ def tool_stream(args, *, stop="tool_use", name="structured_output", complete=Tru
 def text_stream(text, usage=None):
     return EventStream([
         {"contentBlockDelta": {"contentBlockIndex": 0, "delta": {"text": text}}},
+        {"contentBlockStop": {"contentBlockIndex": 0}},
         {"messageStop": {"stopReason": "end_turn"}},
         {"metadata": {"usage": usage or {"inputTokens": 4, "outputTokens": 2}}},
     ])

@@ -23,3 +23,6 @@ destination/
 
 # User-selected local-only Challenge 5 evidence: preserve files, hide Git noise.
 /challenges/challenge5/evidence/
+
+# Challenge 6 generated verification evidence stays local; preserve files on disk.
+/challenges/challenge6/evidence/
