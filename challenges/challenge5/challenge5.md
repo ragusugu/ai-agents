@@ -2,9 +2,11 @@
 
 **Verified 29 November 2026 (Asia/Calcutta).** Implementation and local regression checks are complete. The approved Kimi run finished at **96/96 additional SDK inference requests**, including the planned demos. Retrieval and answer demonstrations pass their observed checks. Offline **format-aware-v2** revalidation accepts **39/40** saved judgments, recovering all 18 formatting cases. q16 still fails strict JSON/evidence validation; full-forty faithfulness remains unavailable. Human label/faithfulness review remains pending. The challenge is not certified complete.
 
-Authority: [original PDF](../../documents/references/agentic-ai-15-challenges.pdf), page 8, **Advanced RAG, measured**, and [source extraction](../../documents/references/source-extracted.txt). [Implementation plan](IMPLEMENTATION_PLAN.md) owns design/remaining work; [NOTES.md](NOTES.md) owns failures and Break It; [AWS_CONNECTION.md](AWS_CONNECTION.md) owns project-local account routing.
+Authority: [original PDF](../../documents/references/agentic-ai-15-challenges.pdf), page 8, **Advanced RAG, measured**, and [source extraction](../../documents/references/source-extracted.txt). This main document owns requirements, decisions, changes, stages/status, general demos, setup history and verification. [NOTES.md](NOTES.md) contains only actual Break It experiments and directly related outcomes/learning. [Implementation plan](IMPLEMENTATION_PLAN.md) and [AWS connection details](AWS_CONNECTION.md) are supporting references.
 
-**Local evidence:** At the user's request, `/challenges/challenge5/evidence/` is ignored by Git. All linked raw responses, ledgers, reports and logs remain intact locally; they are not included in this commit. Measured summaries and limitations remain in this canonical document.
+**Documentation convention:** General details belong in the main `challengeN.md`; its notebook is reserved for real Break It prompts, observed outputs and experiment-specific learning. Apply this convention to future challenges when they are started; no future challenge file is created here.
+
+**Local evidence:** At the user's request, `/challenges/challenge5/evidence/` is ignored by Git. All linked raw responses, ledgers, reports and logs remain intact locally; they were not included in the implementation commit. Measured summaries and limitations remain in this canonical document.
 
 ## Current architecture — terminal, retrieval and evaluation
 
@@ -165,9 +167,13 @@ All rows use the identical full frozen corpus and forty questions. Recall@5 is m
 | A4 | Kimi history rewriting | 0.9625 | 0.9050 | 2.472s | 40/40; new Kimi-dependent run |
 | A5 | Kimi rewriting + applicable/latest policy | 0.9750 | 0.9458 | 2.370s | 40/40; new Kimi-dependent run |
 
-Structure-only retrieval regressed; reranking improved MRR while lowering recall from the hybrid row. All rows are retained. Times cover local retrieval, exclude provider rewrite latency, and include workstation/cache effects; they are not clean hardware benchmarks. Actual rewrite latency/usage is separately recorded per case. The forty cases are a development diagnostic, not held-out or human-certified accuracy.
+Generic repeated case-handling text can be noisy. Structure-only retrieval regressed; reranking improved MRR while lowering recall from the hybrid row. All rows are retained. Times cover local retrieval, exclude provider rewrite latency, and include workstation/cache effects; they are not clean hardware benchmarks. Actual rewrite latency/usage is separately recorded per case. The forty cases are a development diagnostic, not held-out or human-certified accuracy.
 
 [New Kimi report](evidence/kimi-validation/report.json), [read-only verification](evidence/kimi-validation/verification.json), [shared request ledger](evidence/kimi-validation/ledger.json), [console](evidence/kimi-validation/evaluation-console.txt), [reused local report](evidence/labels-v2-local/report.json), [golden questions](golden_set.json), [corpus manifest](corpus_manifest.json).
+
+### Source-coordinate correction history
+
+Initial labels used LF-normalized character offsets while the indexed source retained CRLF. Every policy anchor was checked against raw source text; v2 corrects coordinates only. Questions, target anchor text, source files and corpus were unchanged. [Initial report](evidence/20261128T164108Z/report.json) is superseded diagnostic evidence, not an acceptance score. Source hash and exact span checks now prevent this mismatch.
 
 ## Faithfulness — offline versioned revalidation
 
@@ -191,6 +197,18 @@ Every accepted quotation records original chunk ID/source, raw evidence, matchin
 - One strict persisted ledger is shared across evaluation, restart and demos. Each SDK invocation is reserved before sending, with SDK `total_max_attempts=1`. The counter cannot reset on restart; failed/reserved attempts remain charged. The new cap is now exhausted.
 - Plain conversational chat remains original/Sonnet; workflows inside chat remain Sugan/Kimi. Local save/load/reset/ingest invoke no model. Original credential assignment bytes match the ignored original backup; global AWS defaults were not changed.
 - The old Claude report still records 14 evaluation requests and its own incomplete run. The [unintended regression-call incident](evidence/provider-incident.json) retains separate incomplete transport accounting. Neither record was erased, relabeled or treated as unused new budget.
+
+### Historical provider stops and authorization boundaries
+
+The original Claude run used 14 SDK requests, saved three answers and two completed judgments, then stopped when the comparison-answer judge reached the 1,024-output-token cap. No complete forty-answer faithfulness score is claimed for that run. Raw failure remains in its [historical report](evidence/provider-validation/report.json). Compact versioned judge serialization and frozen-A5 context reuse were subsequently used for the separately authorized Kimi evaluation; a truncated judgment never became success.
+
+Both account identities were verified separately. The generic Sugan/Kimi connection probe returned OK, proving invocation access rather than RAG quality. Current purpose routing and original credential preservation are recorded above; [connection details](AWS_CONNECTION.md) remain a supporting reference.
+
+### Offline regression network-guard incident
+
+Purpose routing made two C3 fixture reuse paths susceptible to selecting the real original model. The old guard blocked only `boto3.client`, while the application now uses `Session.client`. One retained failure footer reported three application attempts and real token usage; further affected reuse/interrupted runs lack a complete retained transport ledger. SDK structured calls use `total_max_attempts=1`, so that footer has an upper bound of three SDK requests, but it does not bound the whole incident. Temporary real-model records were not recoverable. No exact remaining allowance is claimed. The guard now blocks both factories, fixture model resolution is isolated, and the final full native C3 suite passes. [Sanitized incident/accounting](evidence/provider-incident.json).
+
+At the earlier checkpoint, automatic approval review rejected moving the Claude-specific destination/payload approval to Kimi. The user then explicitly approved the new separate 96-request Kimi run. This did not reset the prior 104-request authorization, erase unintended spend, or turn historical Claude evidence into Kimi evidence. The complete Kimi and offline-v2 results are recorded in the measurement/faithfulness sections above.
 
 ## Actual CLI/chat input and responses
 
@@ -270,7 +288,7 @@ Actual response:
 not in the documents
 ```
 
-[Full refusal capture](evidence/kimi-validation/demos/out-of-scope.txt). The three actual Break It inputs/responses and retrieval assessments are in the single [notebook](NOTES.md).
+[Full refusal capture](evidence/kimi-validation/demos/out-of-scope.txt). The three actual Break It inputs/responses and their experiment-specific outcomes are in [NOTES.md](NOTES.md).
 
 ## Actual local input and result
 
@@ -310,9 +328,15 @@ Canonical reproduction/inspection commands (the inference budget is already exha
 .\.venv\Scripts\python.exe -m unittest discover -s challenges/challenge5 -p test_*.py -v
 ```
 
+### Report persistence and earlier test diagnostics
+
+Frequent report replacement hit Windows invalid-argument/access-denied errors. The runner now writes complete JSON, retries transient destination locks briefly, returns an honestly named immutable checkpoint if needed and propagates disk/model/provider failures. Rejected judge responses instead mark a partial judgment result; they are not counted successful. It will not announce an unsaved destination as the result. Disk-failure/lock behavior has focused tests.
+
+The earlier sandbox C3 attempt stalled before its interactive test body in asyncio/socketpair. A separate 60-second diagnostic stopped during mocked batch source-map reads. An earlier native run passed all 78 tests in 51.940s; the later final native result is 78 tests in 99.393s, recorded above. Neither interrupted diagnostic is counted as a pass. No unrelated GUI behavior was changed to conceal a timeout. [Earlier native log](evidence/tests/challenge3-final-native.txt), [final native log](evidence/final-verification-20261129/tests/challenge3-native.txt).
+
 ## Human review conversation demo — pending template
 
-**DEMO / REVIEW TEMPLATE. No human reply or completed review is recorded.** This can take place in the current **Codex conversation**: present real saved material, receive the human decisions/comments, then record those actual decisions. A dedicated human-review flow inside Desk has not been implemented; this documentation adds no slash command or UI.
+**DEMO / REVIEW TEMPLATE. No human reply or completed review is recorded.** This is retained for later use; the human-review deferral is recorded in the remaining-gates section. This can take place in the current **Codex conversation**: present real saved material, receive the human decisions/comments, then record those actual decisions. A dedicated human-review flow inside Desk has not been implemented; this documentation adds no slash command or UI.
 
 ### Assistant → reviewer: real saved case q28
 
@@ -388,7 +412,7 @@ The current source was reviewed against all seven Build items, three Done When g
 1. **Policy dates:** explicit order-placement dates now override “current/latest/now”; mixed named/ISO notation selects the first date in the placement clause. Bare “both boxes” no longer enables version comparison. [metadata.py](../../src/advanced_rag/metadata.py).
 2. **Ledger continuity:** evaluation/demo resumes reject a different or missing report-bound ledger before client construction. [validation_budget.py](validation_budget.py).
 3. **Chunk-loop progress:** targets at/below the64-token header reserve could cause a nonadvancing loop; invalid targets now fail explicitly while default240-token chunking is unchanged. [chunking.py](../../src/advanced_rag/chunking.py).
-4. **Evidence wording:** the notebook now distinguishes fatal evaluation errors from explicitly partial judge-validation results; it does not claim every partial result exits nonzero.
+4. **Evidence wording:** this main record distinguishes fatal evaluation errors from explicitly partial judge-validation results; it does not claim every partial result exits nonzero.
 
 | Fresh verification | Actual observed result | Evidence |
 | --- | --- | --- |
@@ -412,13 +436,13 @@ The first run completed its real local build/retrieval phase, then a controlled-
 
 **q16 remains open beyond its judge parser issue.** The real relevant chunk `shipping.md#2` reached the hybrid pool, but local reranking put it12th, outside keep5. The source says tracking is assigned only after dispatch; selected context omitted that fact and the saved Kimi answer refused. Fresh local replay preserves that miss. No hardcoded retrieval answer or label change hides it. Full-40 validated faithfulness and actual human spot checking remain pending. Optional PDF parsing, LLM reranking fallback and context redesign remain deferred.
 
-[Final consolidated verification](evidence/final-verification-20261129/summary.json). The entire evidence folder is local-only/ignored at the user's explicit request. All reports, ledgers and raw responses remain unchanged. Only the verified disposable `challenges/challenge5/__pycache__/` directory was removed; source, tests and meaningful records were preserved. The simple [read.md](read.md) is a walkthrough, not an audit notebook.
+[Final consolidated verification](evidence/final-verification-20261129/summary.json). The entire evidence folder is local-only/ignored at the user's explicit request. All reports, ledgers and raw responses remain unchanged. Only the verified disposable, non-reparse `challenges/challenge5/__pycache__/` directory was removed; source, tests and meaningful records were preserved. Models, databases, sessions, credentials and other projects were untouched by that cleanup. The simple [read.md](read.md) is a walkthrough, not an audit notebook.
 
 ## Remaining gates and exclusions
 
-Human label and faithfulness spot checking is pending. Offline v2 recovered the 18 formatting cases; q16 remains rejected and full-40 validated faithfulness is unavailable. Output cleanup and a fresh live-provider run remain deferred. The separately attributed fresh local/mocked E2E checks above used no new inference. Do not mark the entire challenge complete.
+**User decision: human label/faithfulness review, including review of unresolved q16, is on hold until all challenges are finished.** It remains pending; neither the batch approval nor a review template is human signoff. Offline v2 recovered the 18 formatting cases; q16 remains rejected and full-40 validated faithfulness is unavailable. Output cleanup and a fresh live-provider run remain deferred. The separately attributed fresh local/mocked E2E checks above used no new inference. Do not mark the entire challenge complete.
 
-LLM reranking fallback, context-window redesign/window scoring and optional PDF/layout parsing remain deferred. Oversized input errors remain explicit; no silent evidence truncation or skipping was introduced. The full catalog, separate advanced module/index, naive baseline, eight-command menu and Markdown-only ingest contract remain intact. No branch change, commit, tag, push or cloud resource change was made.
+LLM reranking fallback, context-window redesign/window scoring and optional PDF/layout parsing remain deferred. Oversized input errors remain explicit; no silent evidence truncation or skipping was introduced. The full catalog, separate advanced module/index, naive baseline, eight-command menu and Markdown-only ingest contract remain intact. Implementation was committed as `1c5b82ceff79c11d6808bb60e8ca35e0d838921b` on `ch05`; the user subsequently pushed it. This documentation reorganization remains uncommitted. No additional commit, amend, push, history rewrite or cloud change is performed here.
 
 ## Actual historical CLI/dispatcher answers
 
