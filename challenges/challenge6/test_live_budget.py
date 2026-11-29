@@ -49,3 +49,14 @@ class BudgetTests(unittest.TestCase):
     def test_endpoint_and_hidden_retries_rejected(self):
         client=Mock();client.meta.endpoint_url=ENDPOINT;client.meta.config.retries={'total_max_attempts':2}
         with self.assertRaises(DeskError):CountedClient(client,Budget(self.folder,self.binding),'case','chat')
+
+    def test_supplemental_two_call_cap_does_not_reopen_original_ledger(self):
+        original=Budget(self.folder,self.binding)
+        for _ in range(16):original.reserve(case='case',purpose='chat',payload=self.payload)
+        original_bytes=original.path.read_bytes()
+        separate=Budget(self.folder/'supplemental',{'cap':2,'cases':self.binding['cases']})
+        for _ in range(2):separate.reserve(case='case',purpose='chat',payload=self.payload)
+        with self.assertRaises(DeskError):separate.reserve(case='case',purpose='chat',payload=self.payload)
+        restarted=Budget(self.folder/'supplemental',separate.binding)
+        self.assertEqual(len(restarted.read()['requests']),2)
+        self.assertEqual(original.path.read_bytes(),original_bytes)

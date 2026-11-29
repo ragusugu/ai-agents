@@ -77,6 +77,9 @@ def save(path,value):
 
 class Budget:
     def __init__(self,folder,binding):
+        self.cap=binding.get('cap')
+        if type(self.cap) is not int or not 1<=self.cap<=16:
+            raise DeskError('Validation cap must be an explicitly bound integer from 1 through 16.')
         self.folder=Path(folder);self.folder.mkdir(parents=True,exist_ok=True)
         self.path=self.folder/'ledger.json';self.binding=binding
         with ingest_lock(self.folder/'budget-lock'):
@@ -88,7 +91,7 @@ class Budget:
         if value.get('version')!=1 or value.get('binding')!=self.binding:
             raise DeskError('Live authorization/corpus binding changed; existing ledger was not reset.')
         rows=value['requests']
-        if len(rows)>16 or [r['sequence'] for r in rows]!=list(range(1,len(rows)+1)):
+        if len(rows)>self.cap or [r['sequence'] for r in rows]!=list(range(1,len(rows)+1)):
             raise DeskError('Invalid live ledger; no inference permitted.')
         return value
 
@@ -99,7 +102,7 @@ class Budget:
             raise DeskError('Live model/output cap differs from approval.')
         with ingest_lock(self.folder/'budget-lock'):
             value=self.read()
-            if len(value['requests'])>=16:raise DeskError('Live budget exhausted: 16/16. No inference sent.')
+            if len(value['requests'])>=self.cap:raise DeskError(f'Live budget exhausted: {self.cap}/{self.cap}. No inference sent.')
             row={'sequence':len(value['requests'])+1,'id':uuid.uuid4().hex,'case':case,'purpose':purpose,
                  'reserved_utc':datetime.now(timezone.utc).isoformat(),'payload_sha256':digest(payload),
                  'model':payload['modelId'],'max_output_tokens':1024,'state':'reserved'}

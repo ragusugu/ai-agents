@@ -1,6 +1,6 @@
 # Challenge 6 — Tool calling
 
-**29 November 2026 (Asia/Calcutta): implementation and bounded real-provider verification completed.** All five tools and the three source acceptance mechanisms were demonstrated; answer-quality limits below remain explicit. The approved live budget is **16/16 charged SDK invocations**: 15 successful provider responses and one local SDK parameter-validation failure, with no allowance refunded/reset. Final C6 offline suite: **55 passed**. No push, branch switch, account/configuration change or canonical source-data mutation; reviewed local commit is authorized for delivery. Branch: `ch06`. [Ordered todo](IMPLEMENTATION_PLAN.md).
+**29 November 2026 (Asia/Calcutta): implementation and bounded real-provider verification completed.** All five tools and the three source acceptance mechanisms were demonstrated; answer-quality limits below remain explicit. The original live budget remains **16/16 charged SDK invocations**: 15 successful provider responses and one local SDK parameter-validation failure, with no allowance refunded/reset. A subsequent single mixed-conversation retest passed under the final guard using a separate **2/2** operationally bounded allowance. Final C6 offline suite: **55 passed**. No push, branch switch, account/configuration change or canonical source-data mutation; reviewed local commit is authorized for delivery. Branch: `ch06`. [Ordered todo](IMPLEMENTATION_PLAN.md).
 
 ## Source and beginner walkthrough
 
@@ -273,7 +273,7 @@ Bindings: `bedrock-runtime.us-east-1.amazonaws.com`; natural conversation uses c
 ### Confirmed defects, fixes and limits
 
 1. **Policy result JSON:** C5 ranking traces contained Python tuples. These are serializable by `json.dumps` but invalid native SDK `Document` values. Offline SDK parameter validation reproduced the exact failure; the registry now normalizes containers to JSON-native lists while preserving words, IDs, numbers and source spans. Nonfinite/non-JSON tool results become structured errors. The first failed capture and zero-message session remain unchanged; the targeted two-request live retest succeeded.
-2. **Discounted line equations:** the live mixed order/stock reply rendered `164 × 5.57 = 867.81` and `88 × 18.91 = 1580.88`. Stored discounted line totals are correct, but those base-price equations are false: products are `913.48` and `1664.08`. The prompt now instructs quoting quantity/base price/stored total separately; a narrow Decimal-backed output guard rejects false explicit numeric multiplication identities. Tests reject the observed failure and accept correct products/separate stored fields. **The numeric guard was added after the live cap was exhausted; that mixed case has not been live-retested under the final guard.** This is a narrow check, not a full semantic judge.
+2. **Discounted line equations:** the live mixed order/stock reply rendered `164 × 5.57 = 867.81` and `88 × 18.91 = 1580.88`. Stored discounted line totals are correct, but those base-price equations are false: products are `913.48` and `1664.08`. The prompt now instructs quoting quantity/base price/stored total separately; a narrow Decimal-backed output guard rejects false explicit numeric multiplication identities. Tests reject the observed failure and accept correct products/separate stored fields. **At the original 16-call checkpoint the numeric guard had no live retest. The subsequent single-turn check under the final committed guard is recorded below; the original failed response remains unchanged.** This is a narrow check, not a full semantic judge.
 3. Latest **50 C6 tests passed**, including four hard-budget tests, native SDK-document validation and the arithmetic guards: [test log](evidence/offline-20261129T113953Z/challenge6.txt). Earlier successful skill/RAG regressions above are retained, not described as newly rerun after every fix. All guard tests were offline with both provider client factories blocked.
 
 ### Real inputs, tool calls/results and model responses
@@ -883,13 +883,108 @@ The arithmetic guard had three reproducible false positives: leading-dot decimal
 | Existing skill workflows | **13 passed**; unrelated interactive-terminal suite not repeated | [Final skills log](evidence/offline-20261129T115150Z/challenge3.txt) |
 | Fresh real-local/mocked-model chat flow | **8/8 passed**, including cached policy retrieval; zero provider requests, canonical data/C5 records and `.env` bytes unchanged | [Final local E2E report](evidence/natural-chat-20261129T115302Z/report.json) |
 
-**106 final related tests passed.** Full historical results and failed attempts above remain intact. There is still no live test of the final arithmetic guard/refinement after budget exhaustion; the earlier real source gates and SDK fix retain their precise version attribution. Evidence stays on disk and ignored; only source, tests/runners and canonical documentation are commit candidates. Local commit was explicitly authorized after this review; push was not.
+**106 final related tests passed.** Full historical results and failed attempts above remain intact. At that commit checkpoint there was no live retest of the final guard. The supplemental single-conversation check below later resolves that selected-prompt evidence gap, while earlier source gates and failures keep their version attribution. Evidence stays on disk and ignored; only source, tests/runners and canonical documentation are commit candidates. Local commit was explicitly authorized after this review; push was not.
+
+## Supplemental targeted mixed-conversation retest — 29 November 2026
+
+**Result: PASS for this selected conversation under the final guard in commit `311dfb2`.** The human asked to check the one remaining mixed conversation. The implementation conservatively limited that fresh turn to selection plus synthesis: **two SDK invocations maximum**, 1,024 output tokens each, zero retries/probes/fallback. The human did not explicitly name the number two; it is the bound applied to their single-turn request. This used a separate durable ledger, not a reset/reopening of the original exhausted 16-call ledger.
+
+Original-account `global.anthropic.claude-sonnet-5-5`, Bedrock us-east-1, exact same synthetic order/stock question, fresh isolated history. No other tool/data access was allowed by the retest harness. Runtime application source fingerprints match the committed code, accounting only for Git's line-ending normalization; production application files were not modified for this retest.
+
+Actual typed natural input:
+```text
+> Check the current recorded status of order MS-10422 and the stock quantity for SKU MS-VLV-0200. These are independent checks.
+```
+
+Actual native calls in the **same first model response**, with correlated results returned for both:
+```json
+[
+  {
+    "call_id": "tooluse_wNXmkLFNpUBXCgCUCKnsY6",
+    "tool": "get_order",
+    "arguments": {
+      "order_id": "MS-10422"
+    }
+  },
+  {
+    "call_id": "tooluse_UDxjCEDReV9I9pRPYrfoXn",
+    "tool": "check_stock",
+    "arguments": {
+      "sku": "MS-VLV-0200"
+    }
+  }
+]
+```
+
+Actual returned source facts (summary; full recorded result and stream remain local):
+```json
+[
+  {
+    "tool": "get_order",
+    "ok": true,
+    "result": {
+      "order": {
+        "order_id": "MS-10422",
+        "customer": "Kestrel Water Systems LLC",
+        "status": "Delivered",
+        "order_date": "2026-05-04T15:09:00Z",
+        "ship_date": "2026-05-07T15:09:00Z",
+        "delivered_date": "2026-05-12T15:09:00Z",
+        "carrier": "XPO Freight",
+        "total": "4549.79"
+      },
+      "line_items_returned": 6
+    }
+  },
+  {
+    "tool": "check_stock",
+    "ok": true,
+    "result": {
+      "sku": "MS-VLV-0200",
+      "quantity": 1873,
+      "name": "Brass Ball Valve 1/2 in NPT",
+      "specs": "Type: Brass Ball Valve; Size: 1/2 in; Series: NPT; Selling unit: EA; Max pressure: 600 PSI; Connection: female NPT",
+      "stock_kind": "CSV snapshot; no inventory reservation or history"
+    }
+  }
+]
+```
+
+Actual provider response:
+```text
+**Order MS-10422** (orders database, recorded snapshot)
+- Status: **Delivered**
+- Customer: Kestrel Water Systems LLC
+- Carrier: XPO Freight
+- Order date: 2026-05-04
+- Ship date: 2026-05-07
+- Delivered date: 2026-05-12
+- Stored order total: 4549.79
+- The data has no live carrier tracking and no promised-delivery field.
+
+**Stock for MS-VLV-0200** (catalog CSV snapshot)
+- Product: Brass Ball Valve 1/2 in NPT
+- Quantity: **1,873 EA**
+- This is a snapshot, not a live warehouse feed. It doesn't reflect reservations or history.
+
+I can also list the order's line items if you need them.
+```
+
+**Independent verdict:** the returned status, dates, customer, carrier, stored total and CSV stock/product match contemporaneous read-only SQL/CSV checks. Both tool-use IDs match their returned result IDs; request/result logs are complete. Exactly two canonical text messages were saved, containing the original question and accepted final answer, with no native tool/reasoning blocks. The reply contains no product equations and does not repeat the earlier discounted-total error. It makes no live-tracking/reservation/action claim.
+
+This resolves the missing real test of **this prompt under the final guard**. The model omitted the extra line-item arithmetic; this was not an adversarial live attempt to make the guard reject an intentionally false equation, and is not a general semantic-accuracy certificate.
+
+**Supplemental accounting:** 2/2 invocations; both returned usage and distinct response IDs. Selection output 107 tokens; synthesis output 260 (each ≤1,024). Reported input **10,244**, output **367**, zero cache-read/write tokens. No automatic retry or preliminary probe. The old 16/16 ledger's bytes/hash remain unchanged; data/index/C5 records and `.env` bytes also remain unchanged. No other inference is authorized by this completed turn.
+
+A verification-only helper now honors a lower bound in the ledger binding. **Five focused offline budget tests passed**, including two-call exhaustion/restart and byte-for-byte preservation of a separate exhausted 16-call ledger: [budget tests](evidence/offline-20261129T143434Z/challenge6.txt). No broad suite was rerun and production code is unchanged.
+
+[Actual complete conversation](evidence/supplemental-mixed-retest-20261129/conversation.txt), [separate ledger](evidence/supplemental-mixed-retest-20261129/ledger.json), [result/source records](evidence/supplemental-mixed-retest-20261129/report.json), [independent checks](evidence/supplemental-mixed-retest-20261129/verification.json). Raw evidence remains ignored/local. These follow-up documentation/validation-helper edits are separate from `311dfb2`. The user subsequently authorized their own reviewed local commit, whose identity is reported in the completion message; no amend or push was performed. Break It-only `NOTES.md` was left unchanged.
 
 ## Final state and remaining limits
 
 All five tools were actually selected/executed in the real run. The three Done When mechanisms have real source-grounded demonstrations. Two independent calls in one native response were observed for order/stock and catalog/policy; the calculator case independently requested three calculations. No repeated Challenge 7 execution loop or write tool exists.
 
-The 16-request budget is exhausted. Optional description ablation and a live retest of the final arithmetic guard remain unrun; no fresh budget is assumed. The demonstrated SDK JSON fix passed live retest; the original failure and semantic caveat remain visible. No claim of general model accuracy, perfect semantic support or production readiness follows from these few examples.
+The original 16-request budget and separate single-turn two-request bound are both exhausted. The selected final-guard conversation retest passed; optional description ablation and broader/adversarial live coverage remain unrun. No fresh allowance is assumed. The demonstrated SDK JSON fix passed live retest; the original failure and semantic caveat remain visible. No claim of general model accuracy, perfect semantic support or production readiness follows from these few examples.
 
 Delivery remains on `ch06`; the user authorized a scoped local commit after the final checks. Its actual identity is reported in the completion message; no push is authorized. Evidence is ignored and preserved locally. C5 human review/q16 remain held until all challenges finish; C3 verifier, LLM rerank fallback, context-window redesign and optional PDF parsing remain deferred.
 

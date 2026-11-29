@@ -1,6 +1,6 @@
 # Challenge 6 implementation plan — Tool calling
 
-**Resumed 29 November 2026 · offline/local implementation authorized.** The user explicitly resumed and requested the full Challenge 6 implementation. The user subsequently authorized only the bounded 16-request live verification, now exhausted. The user subsequently authorized a scoped local commit after final review/checks; push remains unauthorized. [challenge6.md](challenge6.md) owns requirements, implementation choices, actual demos/results and limitations.
+**Resumed 29 November 2026 · offline/local implementation authorized.** The user explicitly resumed and requested the full Challenge 6 implementation. The user subsequently authorized the bounded 16-request live verification and later one targeted mixed conversation (conservatively bounded at two SDK calls); both scopes are exhausted and separately recorded. The user subsequently authorized a scoped local commit after final review/checks; push remains unauthorized. [challenge6.md](challenge6.md) owns requirements, implementation choices, actual demos/results and limitations.
 
 ## Ordered todo — execute one by one
 
@@ -30,7 +30,7 @@ Implementation choices: `src/tool_calling/`, native plain-chat selection plus co
 - [x] Diagnose/fix native SDK tuple serialization; offline schema regression and targeted live catalog/policy retest passed.
 - [x] Record the mixed answer's false discounted-total equations; add a prompt clarification and narrow arithmetic rejection guard. Latest offline C6 suite: 50 passed.
 - [x] Save actual general demos in [challenge6.md](challenge6.md#bounded-real-provider-verification--actual-demos), and only the actual Break It experiment in [NOTES.md](NOTES.md).
-- [ ] Live retest of the arithmetic guard: not run after 16/16 exhaustion; no fresh budget assumed.
+- [x] Later human-requested single mixed-conversation retest passed under committed final guard, using a separate conservative 2-call bound; original 16/16 ledger unchanged. This tests the selected prompt, not adversarial/general guard coverage.
 - [ ] Optional degraded-description Stretch: not run.
 
 Core required mechanisms are demonstrated; the main document preserves the observed semantic caveat and exact post-fix evidence boundary. Raw evidence/ledger remain local and ignored.
@@ -43,6 +43,16 @@ Core required mechanisms are demonstrated; the main document preserves the obser
 - [x] Record final review, tests and exact unchanged live-evidence limitations in [challenge6.md](challenge6.md#final-review-before-local-commit--29-november-2026).
 
 Local commit is authorized after staged secret/scope/whitespace verification; actual commit identity and remaining status are reported in chat. No push or branch switch.
+
+## Supplemental single-turn verification — completed follow-up
+
+- [x] Recheck clean `311dfb2` / `ch06`; preserve committed production code and original ledger.
+- [x] Verify lower-bound ledger behavior with five focused offline budget checks.
+- [x] Execute exactly the original mixed MS-10422/MS-VLV-0200 natural question with actual native selection and final answer: two calls, max 1,024 output tokens each, no retries/probes.
+- [x] Check first-response batch/IDs, SQL/CSV facts, absence of false equations, complete logs and successful text-only persistence; selected prompt passed under the final guard.
+- [x] Save exact demo and the changed evidence boundary in [challenge6.md](challenge6.md#supplemental-targeted-mixed-conversation-retest--29-november-2026). Preserve original failed answer and Break It-only notebook unchanged.
+
+This verification/documentation follow-up is separate from the prior commit. The user subsequently authorized a new local commit after review; its identity is reported in chat. No amend or push is authorized/performed. Optional description ablation and broader live guard coverage remain unrun; no further paid call is allowed by this single-turn request.
 
 ## Source requirement map
 
