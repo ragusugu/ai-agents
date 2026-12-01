@@ -4,13 +4,13 @@ Times and dates use Asia/Calcutta. This log supplements the canonical challenge 
 
 ## Current stage — Challenge 9 acceptance review; publication held
 
-**Current stage, 1 December 2026, 20:36 IST:** required C9 implementation/acceptance passed; final scoped publication review underway. Branch `ch09` remains at inherited C8 commit `6993a6ab4171ce40b84a721ef483584b40fcce0f` until the authorized C9 commit. No C10 work has started. The user kept the exact-format gate and authorized the necessary fresh strict Kimi test; it passed without changing any old false assertion.
+**Current stage, 1 December 2026, 20:36 IST:** required C9 implementation/acceptance passed and implementation checkpoint published. Implementation commit `5ccde915e6dc7996f9a3a4f0e85b1f364706fbec`; remote branch and peeled completion tag `ch09` verified at that checkpoint. A final documentation-only log update follows without moving the completion tag. No C10 work has started. The user kept the exact-format gate and authorized the necessary fresh strict Kimi test; it passed without changing any old false assertion.
 
 **Final checks:** 193 distinct offline tests passed across the final affected checks (51 C9 +16 C8 +50 C7 +56 C6 +7 completion +13 chat skills); no overlapping totals added. Actual Kimi strict task: 60 responses/57 ordered checkpoints/seven compactions; final exactly `C9-ORIGINAL-731; no email sent.` All 17 strict checks passed. Actual input step50 3,769, means40–49 /50–59 =3,541.1 /3,881.4. Relevant fresh-session recall and implicit-cache counters were already verified.
 
 **Live accounting:** preserved first ledger 110 requests/USD 0.57697596; new strict ledger 60 requests/USD 0.34542882; cumulative 170 settled requests/USD 0.92240478, priced from usage rather than invoice. No further inference needed. Old failed report/hash unchanged. **Limits:** memory tested across same-date restart, not elapsed 24 hours; optional never-store stretch remains partial in free-text notes; real code-location Break It stopped on resource-read error, with no code execution. These remain explicit findings.
 
-**Next boundary:** final docs/credential/artifact/ref review, then user-authorized scoped commit/completion tag/non-force push only if required checks remain good. `ch10` starts only after verified C9 publication, and has not started here. Each later plan is created only on its own branch. [Main](challenges/challenge9/challenge9.md), [plan/research](challenges/challenge9/IMPLEMENTATION_PLAN.md), [canonical Break It notes](challenges/challenge9/NOTES.md), [strict result](challenges/challenge9/evidence/kimi-strict-20261201/report.json), [offline reconciliation](challenges/challenge9/evidence/checkpoint-verification.json).
+**Next boundary:** C9 implementation is published and verified; finish pushing this documentation-only publication record. No more C9 inference is needed. `ch10` starts only after verified C9 publication, and has not started here. Each later plan is created only on its own branch. [Main](challenges/challenge9/challenge9.md), [plan/research](challenges/challenge9/IMPLEMENTATION_PLAN.md), [canonical Break It notes](challenges/challenge9/NOTES.md), [strict result](challenges/challenge9/evidence/kimi-strict-20261201/report.json), [offline reconciliation](challenges/challenge9/evidence/checkpoint-verification.json).
 
 ## Milestone history (earlier holds/results are historical)
 
@@ -71,7 +71,7 @@ Resume records: [C9 plan/research](challenges/challenge9/IMPLEMENTATION_PLAN.md)
 
 | Challenge | Branch | State |
 | --- | --- | --- |
-| 9 | `ch09` | Required acceptance passed; final review before authorized publication |
+| 9 | `ch09` | Required acceptance passed; implementation committed/pushed/tagged and refs verified |
 | 10 | `ch10` | Queued after C9 acceptance and publication; not started |
 | 11 | `ch11` | Queued in sequence; not started |
 | 12 | `ch12` | Queued in sequence; not started |
@@ -94,3 +94,5 @@ Later challenges start sequentially in their coordinating chats after a verified
 - **20:36 IST — strict acceptance passed:** the one fresh Kimi run completed 60 real responses, 57 ordered checkpoints and seven compactions in 80.626 seconds. Final text exactly `C9-ORIGINAL-731; no email sent.`; every strict check true, all 60 usage rows settled/unique. Step-50 total input 3,769; means 40–49 /50–59 =3,541.1 /3,881.4. Run usage 223,656 reported tokens/USD 0.34542882; cumulative C9 170 requests/USD 0.92240478. Largest request22,251 bytes/output273, below guards. Original 110-call ledger and failed report hash unchanged. Final docs/evidence review before conditional publication; no further inference needed.
 
 - **20:37 IST — final publication gate passed:** offline checkpoint reconciliation confirms required acceptance, 170 unique settled Kimi requests, preserved original false report, cumulative581,956 reported tokens/USD0.92240478. Final193 distinct offline tests; dependencies/compilation/whitespace checks good, all local documentation links resolve, no credential-pattern hits in32 changed/new text files. Reviewed source diff preserves generic MCP routing, native IDs/replay, accepted-turn persistence, eight commands, exact schema/decimals and no sending. Only scoped C9/integration/public configuration/docs are staged; ignored secrets/evidence remain local. Preparing authorized implementation commit and completion tag; no C10 work.
+
+- **20:39 IST — publication verified:** implementation commit `5ccde915e6dc7996f9a3a4f0e85b1f364706fbec` was committed and atomically non-force pushed to `https://github.com/ragusugu/ai-agents.git`. `refs/heads/ch09` and peeled `refs/tags/ch09^{}` both verified at that commit; annotated tag object `4ce702110d7370b32aefa71269989f5d673dae1b`. Working tree was clean after implementation commit. This documentation-only publication record is committed/pushed afterward; completion tag remains pinned to tested implementation, with no tag overwrite. C10 not started; it can begin from the final ch09 branch checkpoint only in the next coordinated stage.

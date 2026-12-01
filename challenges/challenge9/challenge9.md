@@ -4,7 +4,7 @@
 
 ## Stage status
 
-Implementation and required acceptance checks passed on `ch09`; conditional publication review is underway. The single fresh strict Kimi run completed 60 responses/57 ordered checkpoints and returned exactly `C9-ORIGINAL-731; no email sent.` across seven compactions. Actual relevant restart recall and implicit caching are observed. All 193 distinct offline checks passed across the final affected runs. Prior failures remain preserved; optional scratchpad never-store stretch remains partial. No C10 work has started.
+Implementation and required acceptance checks passed on `ch09` and were committed/pushed/tagged at `5ccde915e6dc7996f9a3a4f0e85b1f364706fbec`. Remote branch and peeled `ch09` completion tag verified at that implementation checkpoint; a final documentation-only publication record follows, leaving the tested tag unchanged. The single fresh strict Kimi run completed 60 responses/57 ordered checkpoints and returned exactly `C9-ORIGINAL-731; no email sent.` across seven compactions. Actual relevant restart recall and implicit caching are observed. All 193 distinct offline checks passed across the final affected runs. Prior failures remain preserved; optional scratchpad never-store stretch remains partial. No C10 work has started.
 
 | Stage | Evidence/status |
 | --- | --- |
@@ -15,7 +15,7 @@ Implementation and required acceptance checks passed on `ch09`; conditional publ
 | Kimi defaults/replay | Real saved defaults +normal Desk dispatch resolve existing Kimi; earlier reasoning stripped only for exact Kimi replay |
 | Cache/accounting | Three identical real Kimi requests; 4,071 cached tokens read on each later call, positive priced saving; implicit mode, no explicit Converse control |
 | Break It | Real Kimi cleanup read-only result, real code-location resource-read failure, actual local process kill and prompt counts recorded in NOTES.md |
-| Publication | Required acceptance passed after fresh strict retest; final review before conditional tag/commit/push; C10 not started |
+| Publication | Implementation committed/pushed/tagged; remote branch and peeled tag verified at `5ccde91`; C10 not started |
 
 ## Build
 
@@ -286,4 +286,4 @@ The separate actual stress/memory, Desk chat and forced-kill demos are attribute
 
 Provider-token flatness, actual relevant memory use, implicit caching and priced comparisons are now observed on Kimi. The fresh strict run satisfies marker retention and predeclared exact final wording; the prior failure remains historical. Stretch notes-channel retention and the code-location resource-read failure remain explicit limitations, not hidden successes.
 
-All changes remain local/uncommitted on `ch09`; no C9 tag, commit or push. C10–15 are queued sequentially, with each plan created only on its own branch. `ch10` starts only after reviewed C9 acceptance and publication; it has not started here. Required gates now pass; final scoped review precedes the user-authorized commit/tag/non-force push.
+Implementation commit `5ccde915e6dc7996f9a3a4f0e85b1f364706fbec` is pushed to origin; annotated `ch09` completion tag peels to the same tested checkpoint. This final publication-log update follows as a documentation-only commit without moving that tag. C10–15 are queued sequentially, with each plan created only on its own branch. `ch10` starts only after reviewed C9 acceptance and publication; it has not started here. Required gates and scoped review passed; the authorized non-force publication succeeded. The subsequent documentation-only branch tip can differ from the tested completion tag.

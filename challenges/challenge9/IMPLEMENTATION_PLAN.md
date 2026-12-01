@@ -178,3 +178,7 @@ The smallest unambiguous strict-gate path is a fresh 60-response run with the sa
 - Installed botocore Bedrock Runtime service model: `CachePointBlock`, `SystemContentBlock` and `Tool` support checked locally before implementation.
 
 Strict runner: `verify_strict.py` (plan only by default), exact literal-final check and strict-only durable ledger. No old-ledger extension; conditional publication only after all strict/offline/source gates pass.
+
+## Publication checkpoint
+
+Required acceptance and final source/document review passed. Implementation `5ccde915e6dc7996f9a3a4f0e85b1f364706fbec` and annotated `ch09` tag were non-force pushed to the verified GitHub origin; branch and peeled tag matched that checkpoint. The final publication-log documentation commit follows without retagging. C10 was not started.
