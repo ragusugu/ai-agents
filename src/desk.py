@@ -43,6 +43,7 @@ from model import (
     make_client,
     stream_model,
     stream_tool_turn,
+    supports_agent_cache,
 )
 from session import (
     _estimate_tokens,
@@ -99,7 +100,19 @@ CHAT_HELP = (
 DEFAULT_SAMPLE_SIZE = 15
 
 
+def _validate_context_options(args):
+    enabled = getattr(args, 'context_engineering', False)
+    if enabled and not (getattr(args, 'agent', False) and getattr(args, 'mcp_config', None)):
+        raise DeskError('--context-engineering requires --agent --mcp-config.')
+    if getattr(args, 'agent_cache', False) and not enabled:
+        raise DeskError('--agent-cache requires --context-engineering.')
+    threshold = getattr(args, 'context_threshold', 12000)
+    if enabled and (type(threshold) is not int or not 4000 <= threshold <= 100000):
+        raise DeskError('--context-threshold must be 4000..100000 estimated tokens.')
+
+
 def cmd_ask(args, *, prepared_retrieval=None):
+    _validate_context_options(args)
     if getattr(args, 'mcp_config', None) and not getattr(args, 'agent', False):
         raise DeskError('--mcp-config requires --agent.')
     if getattr(args, 'agent', False):
@@ -279,6 +292,9 @@ def _agent_limits(args, model):
 
 def _agent_run(question, args, *, client, model, history, emit):
     from agent_loop.engine import run
+    _validate_context_options(args)
+    if getattr(args, 'agent_cache', False) and not supports_agent_cache(model):
+        raise DeskError('--agent-cache currently supports only Sonnet 5.5; no model substitution.')
     mcp_config = getattr(args, 'mcp_config', None)
     if mcp_config:
         if any(getattr(args, name, None) for name in ('agent_fixture', 'agent_outbox', 'agent_github', 'agent_todo', 'db_dir')):
@@ -311,6 +327,10 @@ def _agent_run(question, args, *, client, model, history, emit):
             from agent_loop.todo_experiment import enable_todo
             enable_todo(registry)
     model_fields = None
+    if getattr(args, 'context_engineering', False):
+        from context_engineering.policy import ContextRegistry
+        registry = ContextRegistry(registry, threshold=args.context_threshold,
+                                   cache_prompt=getattr(args, 'agent_cache', False))
     if getattr(args, 'agent_thinking', 'provider-default') == 'compact':
         if 'anthropic.claude-sonnet-5-5' in model:
             model_fields = {'thinking': {'type': 'between_tools'}, 'output_config': {'effort': 'low'}}
@@ -386,7 +406,7 @@ def _record_session_turn(state, user_text, assistant_text, *, usage=None):
             state["total_in"] += _sent_tokens(usage)
             state["total_out"] += usage.get("outputTokens", 0)
     history_limit = _session_history_limit(state)
-    dropped = trim_history(messages, history_limit)
+    dropped = 0 if state.get('context_engineering') else trim_history(messages, history_limit)
     if dropped and not ui.enabled():
         print(
             f"[window: dropped {dropped} oldest turn(s); kept first exchange + "
@@ -501,6 +521,7 @@ def handle_command(line, state):
 
 
 def cmd_chat(args):
+    _validate_context_options(args)
     if getattr(args, 'mcp_config', None) and not getattr(args, 'agent', False):
         raise DeskError('--mcp-config requires --agent.')
     try:
@@ -541,6 +562,8 @@ def _cmd_chat_session(args):
     client = None  # Local slash commands do not need AWS access.
     # Everything the chat remembers lives here; /save and /load read and write it.
     state = {"model": model, "messages": [], "total_in": 0, "total_out": 0, "history_limit": history_limit}
+    if getattr(args, 'context_engineering', False):
+        state['context_engineering'] = True
     messages = state["messages"]
 
     if ui.enabled():
@@ -585,7 +608,7 @@ def _cmd_chat_session(args):
             prior_messages = list(messages)
             messages.append({"role": "user", "content": [{"text": user_input}]})
 
-            dropped = trim_history(messages, history_limit)
+            dropped = 0 if getattr(args, 'context_engineering', False) else trim_history(messages, history_limit)
             if dropped and not ui.enabled():
                 print(
                     f"[window: dropped {dropped} oldest turn(s); kept first exchange + "
@@ -1071,6 +1094,9 @@ def build_parser():
     for target in (ask, chat):
         target.add_argument('--agent', action='store_true', help='opt in to bounded multi-step agent mode')
         target.add_argument('--mcp-config', help='discover agent capabilities from an MCP server configuration')
+        target.add_argument('--context-engineering', action='store_true', help='opt in to C9 context budgeting for the MCP agent')
+        target.add_argument('--context-threshold', type=int, default=12000, help='C9 estimated per-request input+output threshold (4000..100000)')
+        target.add_argument('--agent-cache', action='store_true', help='opt in to Sonnet 5.5 stable-prefix prompt caching with C9')
         target.add_argument('--agent-steps', type=int, default=8, help='maximum model requests per run (default: 8)')
         target.add_argument('--agent-seconds', type=float, default=120, help='run deadline seconds (default: 120)')
         target.add_argument('--agent-token-budget', type=int, default=64000, help='reported-token checkpoint, not strict input count (default: 64000)')

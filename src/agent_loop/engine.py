@@ -77,6 +77,9 @@ def run(question, *, client, model, limits, registry=None, history=None,
             if limits.output_tokens > limits.token_budget-tokens: raise StopRun('output_reservation_exceeds_token_checkpoint')
             if limits.cost_budget is not None and cost+price_charge({'outputTokens': limits.output_tokens}, limits.prices) > limits.cost_budget:
                 raise StopRun('output_reservation_exceeds_cost_checkpoint')
+            if hasattr(registry, 'before_request'):
+                registry.before_request(messages, question=question, output_tokens=limits.output_tokens,
+                                        step=steps+1, progress=progress)
             # No implicit clipping/trimming of a native sequence or full evidence.
             if len(json.dumps(messages, ensure_ascii=False, default=lambda _: '<native-binary>').encode('utf-8')) > 1_000_000:
                 raise StopRun('native_context_payload_limit')
@@ -90,6 +93,7 @@ def run(question, *, client, model, limits, registry=None, history=None,
                     tool_config=registry.configuration(), temperature=temperature, on_text=on_text,
                     **({'deadline_monotonic': time.monotonic()+max(0, deadline-clock()), 'on_request': sdk_started,
                         **({'model_fields': model_fields} if model_fields is not None else {})}
+                       | ({'prompt_cache': True} if getattr(registry, 'cache_prompt', False) else {})
                        if transport is stream_tool_turn else {}))
             except (DeskError, KeyboardInterrupt) as exc:
                 failed_usage = getattr(exc, 'response_usage', None)
@@ -152,22 +156,32 @@ def run(question, *, client, model, limits, registry=None, history=None,
                 repeats[key] = repeats.get(key, 0)+1
                 if repeats[key] > limits.repeat_limit: raise StopRun('repeated_tool_arguments')
                 if progress: progress({'kind': 'tool_call', 'message': f"Step {steps}: {call['name']} ({call['toolUseId']})…"})
-                if key in cache:
+                cacheable = getattr(registry, 'reuse_cached_results', True)
+                reused = cacheable and key in cache
+                if reused:
                     result = deepcopy(cache[key]); result['toolResult']['toolUseId'] = call['toolUseId']
                     registry.record({'event': 'reused_result', 'step': steps, 'call_id': call['toolUseId'], 'tool': call['name'],
                                      'repeat': repeats[key], 'message': 'Same snapshot/content; backend not executed again.'})
                 else:
                     result = registry.execute(call)
-                    cache[key] = deepcopy(result)
+                    if cacheable: cache[key] = deepcopy(result)
                 data = result['toolResult']['content'][0]['json']
                 fatal = registry.observe(call, result)
                 size = len(json.dumps(result, ensure_ascii=False, allow_nan=False).encode('utf-8'))
-                operations.append({'step': steps, 'call_id': call['toolUseId'], 'tool': call['name'],
-                                   'status': 'success' if data['ok'] else 'error', 'result_bytes': size,
-                                   'reused': repeats[key] > 1})
+                operation = {'step': steps, 'call_id': call['toolUseId'], 'tool': call['name'],
+                             'status': 'success' if data['ok'] else 'error', 'result_bytes': size,
+                             'reused': reused}
+                operations.append(operation)
                 pending.pop(0)
                 if fatal:
                     raise StopRun(fatal)
+                # Execution/observation are complete even if local archiving
+                # fails. Never present an already-executed effect as pending.
+                if hasattr(registry, 'reduce_result'):
+                    operation['original_result_bytes'] = size
+                    result = registry.reduce_result(call, result)
+                    size = len(json.dumps(result, ensure_ascii=False, allow_nan=False).encode('utf-8'))
+                    operation['result_bytes'] = size
                 if size > 64000: raise StopRun('tool_result_payload_limit')
                 results.append(result)
                 boundary()
@@ -188,6 +202,8 @@ def run(question, *, client, model, limits, registry=None, history=None,
               'uncertain_effects': deepcopy(registry.uncertain_effects),
               'completed_operations': sum(o['status'] == 'success' for o in operations),
               'failed_operations': sum(o['status'] == 'error' for o in operations)}
+    if hasattr(registry, 'context_report'):
+        result['context'] = registry.context_report(usage=usage, prices=limits.prices)
     try:
         registry.record({'event': 'run_finished', **{k: v for k, v in result.items() if k not in {'text', 'question', 'usage'}}})
     except DeskError as exc:

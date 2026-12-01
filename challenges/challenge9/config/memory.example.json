@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "timeout_seconds": 45.0,
+  "servers": {
+    "preferences": {
+      "transport": "stdio",
+      "command": "{python}",
+      "args": ["-m", "context_engineering.memory_server", "--database", ".desk/customer-memory/preferences.sqlite3", "--customer", "synthetic-alder"],
+      "cwd": "../../..",
+      "env": {"PYTHONPATH": "src", "AWS_EC2_METADATA_DISABLED": "true"}
+    }
+  }
+}

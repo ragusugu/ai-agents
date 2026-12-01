@@ -3,6 +3,7 @@
 import json
 import os
 import random
+import re
 import sys
 import time
 from telemetry import note_response, note_failure
@@ -286,9 +287,28 @@ def stream_model(client, model, messages, temperature, max_tokens, system_prompt
     )
 
 
+def supports_agent_cache(model):
+    """Only the researched exact model ID, optionally in a profile/ARN and version."""
+    return isinstance(model, str) and re.search(
+        r'(?:^|[./:])anthropic\.claude-sonnet-5-5(?::[0-9]+)?$', model) is not None
+
+
+def native_replay_messages(messages, model):
+    """Kimi's Converse adapter rejects prior reasoning; other replay stays exact."""
+    if not isinstance(model, str) or not re.search(r'(?:^|[./:])moonshotai\.kimi-k3\.1(?::[0-9]+)?$', model):
+        return messages
+    from copy import deepcopy
+    prepared = deepcopy(messages)
+    for message in prepared:
+        message['content'] = [b for b in message['content'] if 'reasoningContent' not in b]
+        if not message['content']:
+            raise DeskError('Kimi replay would contain an empty message after removing prior reasoning; no request sent.')
+    return prepared
+
+
 def stream_tool_turn(client, model, messages, max_tokens, system_prompt, *, tool_config,
                      temperature=None, on_text=None, deadline_monotonic=None, on_request=None,
-                     model_fields=None):
+                     model_fields=None, prompt_cache=False):
     """One SDK request, no hidden retry; retain native replay blocks including signatures.
 
     Deliberately separate from the established chat/skill stream contract. Reasoning
@@ -303,11 +323,20 @@ def stream_tool_turn(client, model, messages, max_tokens, system_prompt, *, tool
     blocks = {}
     usage = None
     try:
+        system = [{"text": system_prompt}]
+        if prompt_cache:
+            # Explicit Converse cache support verified for this model; no fallback.
+            if not supports_agent_cache(model):
+                raise DeskError('Explicit agent caching currently supports only Sonnet 5.5; no model substitution.')
+            from copy import deepcopy
+            system.append({'cachePoint': {'type': 'default'}})
+            tool_config = deepcopy(tool_config)
+            tool_config['tools'].append({'cachePoint': {'type': 'default'}})
         if deadline_monotonic is not None and time.monotonic() >= deadline_monotonic:
             raise DeskError('Agent deadline reached before native request.')
         if on_request is not None: on_request()
-        response = client.converse_stream(modelId=model, messages=messages,
-            system=[{"text": system_prompt}], toolConfig=tool_config, inferenceConfig=inference,
+        response = client.converse_stream(modelId=model, messages=native_replay_messages(messages, model),
+            system=system, toolConfig=tool_config, inferenceConfig=inference,
             **({'additionalModelRequestFields': model_fields} if model_fields is not None else {}))
         stream = response['stream']
         blocks, closed, stop, usage = {}, set(), None, None
