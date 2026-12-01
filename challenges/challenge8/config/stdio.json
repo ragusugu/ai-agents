@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "timeout_seconds": 30.0,
+  "servers": {
+    "meridian": {
+      "transport": "stdio",
+      "command": "{python}",
+      "args": ["-m", "mcp_ops"],
+      "cwd": "../../..",
+      "env": {"PYTHONPATH": "src"},
+      "trusted": true,
+      "prompt": "delay-apology"
+    }
+  }
+}

@@ -17,3 +17,12 @@ numpy==2.5.5
 # Challenge 5 local cross-encoder uses existing ONNX/tokenizers/NumPy pins above.
 # Pin the already-installed Hub client used directly for the selected model cache.
 huggingface-hub==1.33.0
+
+# Challenge 8: official MCP SDK and directly used transport/validation libraries.
+mcp==2.3.0
+httpx2==2.17.0
+starlette==1.10.0
+uvicorn==0.54.0
+PyJWT==2.15.1
+jsonschema==4.26.0
+mcp-server-fetch==2026.11.27

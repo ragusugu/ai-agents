@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "timeout_seconds": 30.0,
+  "servers": {
+    "meridian": {
+      "transport": "streamable-http",
+      "url": "http://127.0.0.1:8765/mcp",
+      "bearer_env": "MERIDIAN_MCP_TOKEN",
+      "trusted": true,
+      "prompt": "delay-apology"
+    }
+  }
+}

@@ -100,6 +100,8 @@ DEFAULT_SAMPLE_SIZE = 15
 
 
 def cmd_ask(args, *, prepared_retrieval=None):
+    if getattr(args, 'mcp_config', None) and not getattr(args, 'agent', False):
+        raise DeskError('--mcp-config requires --agent.')
     if getattr(args, 'agent', False):
         if prepared_retrieval is not None or getattr(args, 'tools', False) or getattr(args, 'no_rag', False):
             raise DeskError('--agent cannot be combined with --tools, --no-rag or prepared retrieval.')
@@ -277,20 +279,37 @@ def _agent_limits(args, model):
 
 def _agent_run(question, args, *, client, model, history, emit):
     from agent_loop.engine import run
-    from agent_loop.tools import AgentBackends, AgentRegistry
-    backend_type = AgentBackends
-    if getattr(args, 'agent_github', False):
-        from agent_loop.github_experiment import GitHubBackends
-        backend_type = GitHubBackends
-    backend = backend_type(fixture_path=getattr(args, 'agent_fixture', None),
-                            outbox=getattr(args, 'agent_outbox', None), db_dir=getattr(args, 'db_dir', None))
-    registry = AgentRegistry(backends=backend)
-    if getattr(args, 'agent_github', False):
-        from agent_loop.github_experiment import enable_github
-        enable_github(registry)
-    if getattr(args, 'agent_todo', False):
-        from agent_loop.todo_experiment import enable_todo
-        enable_todo(registry)
+    mcp_config = getattr(args, 'mcp_config', None)
+    if mcp_config:
+        if any(getattr(args, name, None) for name in ('agent_fixture', 'agent_outbox', 'agent_github', 'agent_todo', 'db_dir')):
+            raise DeskError('MCP server data/options belong in its server configuration, not legacy agent flags.')
+        from mcp_client.config import load_config
+        from mcp_client.connections import Connections
+        from mcp_client.registry import MCPRegistry
+        connection = getattr(args, '_mcp_connections', None)
+        if connection is None:
+            configured = load_config(mcp_config)
+            configured.timeout_seconds = min(configured.timeout_seconds, args.agent_seconds)
+            connection = Connections(configured)
+            args._mcp_connections = connection
+        registry = MCPRegistry(connection)
+        for alias, warning in connection.unavailable.items():
+            ui.progress_event({'kind': 'mcp_unavailable', 'message': alias+': '+warning})
+    else:
+        from agent_loop.tools import AgentBackends, AgentRegistry
+        backend_type = AgentBackends
+        if getattr(args, 'agent_github', False):
+            from agent_loop.github_experiment import GitHubBackends
+            backend_type = GitHubBackends
+        backend = backend_type(fixture_path=getattr(args, 'agent_fixture', None),
+                                outbox=getattr(args, 'agent_outbox', None), db_dir=getattr(args, 'db_dir', None))
+        registry = AgentRegistry(backends=backend)
+        if getattr(args, 'agent_github', False):
+            from agent_loop.github_experiment import enable_github
+            enable_github(registry)
+        if getattr(args, 'agent_todo', False):
+            from agent_loop.todo_experiment import enable_todo
+            enable_todo(registry)
     model_fields = None
     if getattr(args, 'agent_thinking', 'provider-default') == 'compact':
         if 'anthropic.claude-sonnet-5-5' in model:
@@ -304,7 +323,21 @@ def _agent_run(question, args, *, client, model, history, emit):
         **({'model_fields': model_fields} if model_fields is not None else {}))
 
 
+def _close_mcp(args):
+    connection = getattr(args, '_mcp_connections', None)
+    if connection is not None:
+        args._mcp_connections = None
+        connection.close()
+
+
 def cmd_agent_ask(args):
+    try:
+        return _cmd_agent_ask_once(args)
+    finally:
+        _close_mcp(args)
+
+
+def _cmd_agent_ask_once(args):
     from agent_loop.engine import partial_text
     model = get_model(args.model, purpose='task')
     if not model: raise DeskError('Configure a task model before using --agent.')
@@ -331,7 +364,7 @@ def cmd_agent_ask(args):
     if display is None: print()
     ui.message(f"Agent completed in {result['provider_requests']} step(s). Trace: {result['trace']}", title='Agent trace')
     for receipt in result.get('draft_receipts', []):
-        ui.message(f"Local draft {receipt['draft_id']} · sent=false · {receipt['file']}", title='Verified local receipt')
+        ui.message(json.dumps(receipt, ensure_ascii=False), title='Verified tool receipt')
     return result
 
 
@@ -468,22 +501,33 @@ def handle_command(line, state):
 
 
 def cmd_chat(args):
+    if getattr(args, 'mcp_config', None) and not getattr(args, 'agent', False):
+        raise DeskError('--mcp-config requires --agent.')
+    try:
+        return _cmd_chat_session(args)
+    finally:
+        _close_mcp(args)
+
+
+def _cmd_chat_session(args):
     from chat_commands import chat_reader, command_catalog
-    from skill_tools import tool_config as skill_tool_config
-    from tool_calling.contracts import tool_config as business_tool_config
-    from tool_calling.registry import Registry
-    from tool_calling.round_trip import run as complete_tool_round, PROMPT as BUSINESS_PROMPT
-    configuration = {'tools': skill_tool_config()['tools'] + business_tool_config()['tools']}
-    system_prompt = CHAT_SYSTEM_PROMPT + '\n' + BUSINESS_PROMPT + (
-        '\nFor ordinary conversation, answer normally without tools. For an order, stock, catalog, '
-        'calculation question, choose the relevant native business tool(s); the user needs no '
-        'slash command or option. Do not call every tool. The one-skill-per-turn rule applies to '
-        'structured_output, ingest_policies and answer_documents; business tools may form an independent batch. '
-        'For policy-only questions and their follow-ups, use answer_documents. For catalog, stock, '
-        'order and arithmetic questions, the available business tools take precedence over the earlier '
-        'document-only catalog rule. Mixed business/policy requests may use search_policies in the business batch. '
-        'Do not combine a skill workflow with business tools in the same batch.'
-    )
+    configuration, system_prompt = None, None
+    if not getattr(args, 'agent', False):
+        from skill_tools import tool_config as skill_tool_config
+        from tool_calling.contracts import tool_config as business_tool_config
+        from tool_calling.registry import Registry
+        from tool_calling.round_trip import run as complete_tool_round, PROMPT as BUSINESS_PROMPT
+        configuration = {'tools': skill_tool_config()['tools'] + business_tool_config()['tools']}
+        system_prompt = CHAT_SYSTEM_PROMPT + '\n' + BUSINESS_PROMPT + (
+            '\nFor ordinary conversation, answer normally without tools. For an order, stock, catalog, '
+            'calculation question, choose the relevant native business tool(s); the user needs no '
+            'slash command or option. Do not call every tool. The one-skill-per-turn rule applies to '
+            'structured_output, ingest_policies and answer_documents; business tools may form an independent batch. '
+            'For policy-only questions and their follow-ups, use answer_documents. For catalog, stock, '
+            'order and arithmetic questions, the available business tools take precedence over the earlier '
+            'document-only catalog rule. Mixed business/policy requests may use search_policies in the business batch. '
+            'Do not combine a skill workflow with business tools in the same batch.'
+        )
     model = get_model(args.model, purpose="chat")
     if not model:
         raise DeskError(
@@ -527,6 +571,8 @@ def cmd_chat(args):
                 break
 
             if user_input.startswith("/"):
+                if user_input.split(maxsplit=1)[0].lower() == '/reset':
+                    _close_mcp(args)
                 if not handle_command(user_input, state):
                     _chat_notice("Talk soon.", "Goodbye!")
                     break
@@ -570,7 +616,7 @@ def cmd_chat(args):
                         text, usage = result['text'], result['usage']
                         attempts, stop = result['provider_requests'], 'end_turn'
                         for receipt in result.get('draft_receipts', []):
-                            ui.message(f"Local draft {receipt['draft_id']} · sent=false · {receipt['file']}", title='Verified local receipt')
+                            ui.message(json.dumps(receipt, ensure_ascii=False), title='Verified tool receipt')
                     else:
                         first = stream_tool_turn(client, model, deepcopy(messages), max_tokens, system_prompt,
                             tool_config=configuration, temperature=args.temperature, on_text=emit)
@@ -596,7 +642,7 @@ def cmd_chat(args):
                     if not tool_uses and (not text or stop != "end_turn"):
                         raise DeskError("Response empty or incomplete; displayed draft was not saved.")
             except (DeskError, KeyboardInterrupt) as err:
-                if registry is None and getattr(err, 'tool_requests', None):
+                if not agent_mode and registry is None and getattr(err, 'tool_requests', None):
                     registry = Registry()
                     try:
                         for request in err.tool_requests:
@@ -1024,6 +1070,7 @@ def build_parser():
 
     for target in (ask, chat):
         target.add_argument('--agent', action='store_true', help='opt in to bounded multi-step agent mode')
+        target.add_argument('--mcp-config', help='discover agent capabilities from an MCP server configuration')
         target.add_argument('--agent-steps', type=int, default=8, help='maximum model requests per run (default: 8)')
         target.add_argument('--agent-seconds', type=float, default=120, help='run deadline seconds (default: 120)')
         target.add_argument('--agent-token-budget', type=int, default=64000, help='reported-token checkpoint, not strict input count (default: 64000)')
