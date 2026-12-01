@@ -35,7 +35,7 @@ def main():
            ('policy','What is the current return window?',[call('search_policies',{'query':'What is the current return window?'})])]
     with patch('boto3.client',side_effect=AssertionError('NO NETWORK')),patch('boto3.session.Session.client',side_effect=AssertionError('NO NETWORK')),patch.object(ui,'enabled',return_value=False):
         for name,question,calls in cases:
-            fixture=ModelFixture(calls,tool_count=7)
+            fixture=ModelFixture(calls,tool_count=8)
             registry=Registry(log_path=folder/(name+'-calls.jsonl'))
             inputs=iter([question,'/save '+name,'/exit'])
             def reader(_):

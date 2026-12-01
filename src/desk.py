@@ -476,9 +476,12 @@ def cmd_chat(args):
     configuration = {'tools': skill_tool_config()['tools'] + business_tool_config()['tools']}
     system_prompt = CHAT_SYSTEM_PROMPT + '\n' + BUSINESS_PROMPT + (
         '\nFor ordinary conversation, answer normally without tools. For an order, stock, catalog, '
-        'calculation or policy question, choose the relevant native business tool(s); the user needs no '
+        'calculation question, choose the relevant native business tool(s); the user needs no '
         'slash command or option. Do not call every tool. The one-skill-per-turn rule applies to '
-        'structured_output and ingest_policies only; business tools may form an independent batch. '
+        'structured_output, ingest_policies and answer_documents; business tools may form an independent batch. '
+        'For policy-only questions and their follow-ups, use answer_documents. For catalog, stock, '
+        'order and arithmetic questions, the available business tools take precedence over the earlier '
+        'document-only catalog rule. Mixed business/policy requests may use search_policies in the business batch. '
         'Do not combine a skill workflow with business tools in the same batch.'
     )
     model = get_model(args.model, purpose="chat")
@@ -532,6 +535,8 @@ def cmd_chat(args):
                     continue
 
             # Append user turn to message history
+            # Roll back trimming as well as the new turn when a draft fails.
+            prior_messages = list(messages)
             messages.append({"role": "user", "content": [{"text": user_input}]})
 
             dropped = trim_history(messages, history_limit)
@@ -570,7 +575,7 @@ def cmd_chat(args):
                         first = stream_tool_turn(client, model, deepcopy(messages), max_tokens, system_prompt,
                             tool_config=configuration, temperature=args.temperature, on_text=emit)
                         tool_uses = [b['toolUse'] for b in first['message']['content'] if 'toolUse' in b]
-                        skill_only = bool(tool_uses) and all(c['name'] in {'structured_output','ingest_policies'} for c in tool_uses)
+                        skill_only = bool(tool_uses) and all(c['name'] in {'structured_output','ingest_policies','answer_documents'} for c in tool_uses)
                         usage, attempts, stop = first['usage'], 1, first['stop']
                         text = ''.join(b['text'] for b in first['message']['content'] if 'text' in b)
                         if not skill_only:
@@ -588,6 +593,8 @@ def cmd_chat(args):
                         display.discard = bool(tool_uses)
                         display.stats = response_stats(usage, latency=latency, first_token=first_token, attempts=attempts, state=state)
                         display.stats.update(context_tokens=_estimate_tokens(messages), context_limit=history_limit)
+                    if not tool_uses and (not text or stop != "end_turn"):
+                        raise DeskError("Response empty or incomplete; displayed draft was not saved.")
             except (DeskError, KeyboardInterrupt) as err:
                 if registry is None and getattr(err, 'tool_requests', None):
                     registry = Registry()
@@ -604,26 +611,18 @@ def cmd_chat(args):
                     ui.message(str(err), title="Desk · Couldn't complete", error=True)
                 else:
                     print(f"desk: {err}", file=sys.stderr)
-                messages.pop()
+                messages[:] = prior_messages
                 continue
 
             if tool_uses:
                 # Keep canonical user/assistant text in session memory, without an
                 # unanswered native tool-use block or a second model rewriting results.
                 used_context = _estimate_tokens(messages)
-                messages.pop()
+                messages[:] = prior_messages
                 _run_chat_skill(tool_uses, user_input, state, usage=usage,
                     routing=dict(usage=usage, latency_s=latency, first_token_s=first_token, attempts=attempts,
                                  context_tokens=used_context, context_limit=history_limit))
                 continue
-
-            if not text:
-                # An empty assistant turn would make every later request fail validation.
-                print("(model returned no text; try a larger DESK_MAX_TOKENS)", file=sys.stderr)
-                messages.pop()
-                continue
-            if stop == "max_tokens":
-                print("\n[warning: output was cut off at max tokens]", file=sys.stderr)
 
             # Append assistant response to message history
             messages.append({"role": "assistant", "content": [{"text": text}]})
@@ -650,6 +649,18 @@ def cmd_chat(args):
 
 def _run_chat_skill(tool_uses, user_input, state, *, usage=None, routing=None):
     from skill_tools import workflow_argv
+    from advanced_rag.conversation import WORKFLOWS, dispatch
+    if len(tool_uses) == 1 and tool_uses[0].get("name") in WORKFLOWS:
+        try:
+            result = dispatch(tool_uses[0], user_input, state, sys.modules[__name__])
+            _record_session_turn(state, user_input, result["text"], usage=combine_usage(usage, result.get("usage")))
+        except (DeskError, ConfigurationError, KeyboardInterrupt) as exc:
+            message = "Request interrupted; no workflow completion was saved." if isinstance(exc, KeyboardInterrupt) else str(exc)
+            if ui.enabled():
+                ui.message(message, title="Desk · Couldn't complete", error=True)
+            else:
+                print(message, file=sys.stderr)
+        return
     try:
         if len(tool_uses) != 1:
             raise DeskError("Please select one source file or folder per skill request.")

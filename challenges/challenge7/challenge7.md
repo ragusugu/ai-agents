@@ -6,6 +6,12 @@ Updated 29 November 2026 (Asia/Calcutta). Source: [extracted PDF, page 10](../..
 
 Core implementation, offline/local integration and the bounded real-provider checks below are complete. **Real Sonnet acceptance used the supported explicit `--agent-thinking compact` option**, not unmodified provider-default thinking. Earlier mocked demos remain labelled as historical local evidence. Real dependent-task, impossible-budget-stop and Kimi calculator-replay checks passed; optional todo comparison was measured. [Break It experiments](NOTES.md) have their own canonical record. No email was sent; canonical data, original credentials and earlier ledgers were preserved. This is limited educational validation, not production-wide accuracy.
 
+## Upstream merge verification — 1 December 2026
+
+Merged the updated `ch06`, including C5 conversational Advanced RAG and the native-ingestion index correction. Ordinary chat can dispatch `answer_documents`; the opt-in bounded agent path retains its existing tools, limits, receipts and acceptance checks. Both paths restore prior successful history when a draft fails. The C6 native-stream empty-argument compatibility fix is retained without weakening duplicate/nonfinite-JSON checks or required workflow inputs.
+
+Offline C7 merge verification: **C7 50 passed; C6 56 passed; C5 67 passed with one opt-in cached CPU probe skipped; C4 37 passed; C3 78 passed on isolated recheck**. Both SDK client factories were blocked. Actual logs: [C7/C6 merge checks](evidence/tests-20261201T063142166774Z/summary.json), [upstream regression run](../challenge6/evidence/offline-20261201T063225Z/summary.json) and [isolated C3 recheck](evidence/tests-20261201T063142166774Z/challenge3-recheck.txt). The first C3 run exceeded the verifier's 180-second timeout; its unchanged log is retained, and the separate diagnostic recheck completed with zero failures/errors. These are offline checks; no new provider requests, source-data changes or live acceptance claims.
+
 ## Requirements and stages
 
 - [x] B1: native history/tools → calls → validated execution → correlated results → repeated model decisions → validated final answer. Tested through five mocked-native requests, with original question and reasoning/signature replay retained in memory.

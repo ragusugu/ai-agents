@@ -48,8 +48,10 @@ interrupted writes. Model artifacts are cached separately in `.desk/models/`.
 Use `--db-dir` or `DESK_RAG_DB_DIR` to override database placement.
 No answer-model/provider request is made by direct CLI or `/ingest` execution.
 Natural-language chat requests use the existing Desk API only to select the typed
-`ingest_policies` tool; the resulting ingestion is this same local workflow. Ask for
-a missing source. Usage questions, examples and code-edit requests do not authorize
+`ingest_policies` tool; that tool runs `ingest <source> --rag-mode advanced` so
+ordinary chat answers read the index it updates. Explicit CLI `ingest` and `/ingest`
+retain their naive default unless `--rag-mode advanced` is supplied. Ask for a
+missing source. Usage questions, examples and code-edit requests do not authorize
 ingestion. Never claim success/counts before the Python workflow completes.
 
 For policy questions after ingest, use `desk ask "question" --debug` or `/ask` in
@@ -63,6 +65,8 @@ the same file-only/folder-scoped synchronization and UTF-8 Markdown contract.
 The default advanced DB is `src/advanced_rag/rag_db/`; the naive DB is preserved.
 Use `desk ask <question> --rag-mode advanced --debug` or `/ask` with those options
 to select advanced retrieval. The eight-command menu is unchanged.
+Natural-language policy ingestion and ordinary policy/catalog answers both use
+this advanced index, including `DESK_ADVANCED_DB_DIR` when configured.
 
 Catalog CSV is handled separately, never silently through `/ingest`:
 `$env:PYTHONPATH='src'; .\.venv\Scripts\python.exe -m advanced_rag.catalog
