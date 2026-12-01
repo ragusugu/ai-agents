@@ -205,7 +205,10 @@ def _render_stream(stream, start, *, tool_uses=None, on_text=None, on_usage=None
         parsed = []
         for tool in tools.values():
             try:
-                value = json.loads(tool["input"])
+                # Bedrock can complete a zero-parameter tool with an empty input
+                # delta rather than "{}". Required fields are still validated by
+                # each typed workflow before execution; malformed JSON still fails.
+                value = json.loads(tool["input"].strip() or "{}")
                 if not isinstance(value, dict) or not tool.get("name") or not tool.get("toolUseId"):
                     raise ValueError("Invalid tool arguments.")
             except (ValueError, TypeError) as exc:

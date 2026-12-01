@@ -30,6 +30,7 @@ class IngestInput(BaseModel):
 
 
 def tool_config():
+    from advanced_rag.conversation import tool_specs
     return {"tools": [{"toolSpec": {
         "name": TOOL_NAME,
         "description": (
@@ -48,7 +49,8 @@ def tool_config():
         "name": "ingest_policies",
         "description": (
             "Load/update the user's selected UTF-8 .md policy file or flat Markdown folder in the local "
-            "vector database using local BGE embeddings. File requests preserve other indexed files. "
+            "Advanced RAG index used by conversational document answers, using local BGE embeddings. "
+            "File requests preserve other indexed files. "
             "Folder synchronization prunes deleted files only from that exact folder. No answer API call "
             "is made by this workflow. Select only for a current request to load/update/index policies, "
             "including /ingest in prose. Ask for a missing path; never invent one. "
@@ -56,7 +58,7 @@ def tool_config():
             "Relative paths refer to the Desk project."
         ),
         "inputSchema": {"json": IngestInput.model_json_schema()},
-    }}]}
+    }}, *tool_specs()]}
 
 
 def workflow_argv(tool):
@@ -66,7 +68,8 @@ def workflow_argv(tool):
             args = IngestInput.model_validate(tool.get("input"))
         except ValidationError as exc:
             raise DeskError("Please specify the Markdown policy file or folder to ingest.") from exc
-        return ["ingest", args.source]
+        # Native document answers read the advanced index; ingestion must update it too.
+        return ["ingest", args.source, "--rag-mode", "advanced"]
     if tool.get("name") != TOOL_NAME:
         raise DeskError("That skill is not available. I can run structured-output on emails or ingest Markdown policies.")
     try:

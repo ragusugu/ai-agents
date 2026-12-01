@@ -266,12 +266,12 @@ class InterfaceTests(unittest.TestCase):
 
     def test_typed_natural_language_tool_uses_shared_workflow_no_answer_call(self):
         tool = dict(name="ingest_policies", input=dict(source=r"C:\Policy Folder\policy.md"))
-        self.assertEqual(workflow_argv(tool), ["ingest", tool["input"]["source"]])
+        self.assertEqual(workflow_argv(tool), ["ingest", tool["input"]["source"], "--rag-mode", "advanced"])
         state = self.state()
         with patch.object(desk, "_dispatch_cli", return_value=(0, dict(command="ingest", text="real summary"))) as run, \
              patch.object(desk, "make_client") as client, contextlib.redirect_stdout(io.StringIO()):
             desk._run_chat_skill([tool], "update this policy in the vector DB", state)
-        self.assertEqual(run.call_args.args[0], ["ingest", tool["input"]["source"]])
+        self.assertEqual(run.call_args.args[0], ["ingest", tool["input"]["source"], "--rag-mode", "advanced"])
         client.assert_not_called()
         self.assertEqual(state["messages"][-1]["content"][0]["text"], "real summary")
         for invalid in ({}, dict(source=""), dict(source="policy.md", reset=True)):
