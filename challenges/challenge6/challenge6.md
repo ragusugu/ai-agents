@@ -2,12 +2,18 @@
 
 **29 November 2026 (Asia/Calcutta): implementation and bounded real-provider verification completed.** All five tools and the three source acceptance mechanisms were demonstrated; answer-quality limits below remain explicit. The original live budget remains **16/16 charged SDK invocations**: 15 successful provider responses and one local SDK parameter-validation failure, with no allowance refunded/reset. A subsequent single mixed-conversation retest passed under the final guard using a separate **2/2** operationally bounded allowance. Final C6 offline suite: **55 passed**. No push, branch switch, account/configuration change or canonical source-data mutation; reviewed local commit is authorized for delivery. Branch: `ch06`. [Ordered todo](IMPLEMENTATION_PLAN.md).
 
+## Upstream integration — 1 December 2026
+
+Merged the conversational Advanced RAG and native-ingestion index correction from `ch05`. Native `answer_documents` requests now use the workflow dispatcher in C6's newer stream path, including completed empty argument deltas. Policy-only questions/follow-ups use this validated RAG workflow; database, catalog, stock and arithmetic requests retain the C6 business tools, and mixed business/policy batches may use `search_policies`. Natural ingestion updates the same advanced index; explicit CLI/slash naive defaults and the eight-command menu remain intact. Failed turns restore any trimmed successful history.
+
+Offline merge verification uses controlled provider streams and temporary local fixtures, with both SDK client factories blocked. C6 **56 passed**; C5 **67 passed, one opt-in cached CPU probe skipped**; C4 **37 passed**; C3 **78 passed**. Actual logs are saved in [the fresh merge verification evidence](evidence/offline-20261201T062456Z/summary.json). No live provider calls or new live acceptance claims.
+
 ## Source and beginner walkthrough
 
 Authority: [source-extracted.txt](../../documents/references/source-extracted.txt), physical [PDF page 9](../../documents/references/agentic-ai-15-challenges.pdf), and matching text supplied by the user: **Tool calling**, Stage 3 **Giving the Model Hands**, Intermediate **4–6 hours** (source estimate). Page 2 requires a raw provider SDK, no agent frameworks for Challenges 1–7.
 
 1. Start Desk chat and type naturally: `Where is order MS-10422?`, `Check stock for MS-VLV-0200`, or a discount question. No slash command, option or per-message enablement is required. Explicit `ask --tools` remains compatible.
-2. The existing conversation model receives the original question, prior successful text exchanges, five business-tool schemas and the two existing skill tools. It chooses relevant tools, or no tool for casual conversation; there is no keyword router or separate classifier request.
+2. The existing conversation model receives the original question, prior successful text exchanges, five business-tool schemas and three workflow schemas (structured output, policy ingestion and Advanced RAG answering). It chooses relevant tools, or no tool for casual conversation; there is no keyword router or separate classifier request.
 3. The model selects independent tool call(s). Python validates their names, identities and arguments.
 4. Local Python reads the database/catalog, computes decimal arithmetic or searches cached policy evidence. Every requested tool gets an audit record and a correlated result/error.
 5. The same task model receives the actual native tool results and writes the final response. Native reasoning/signatures stay unmodified in ephemeral replay, never canonical saved text.

@@ -1,12 +1,137 @@
 # Challenge 5 — Advanced RAG, measured
 
-**Verified 29 November 2026 (Asia/Calcutta).** Implementation and local regression checks are complete. The approved Kimi run finished at **96/96 additional SDK inference requests**, including the planned demos. Retrieval and answer demonstrations pass their observed checks. Offline **format-aware-v2** revalidation accepts **39/40** saved judgments, recovering all 18 formatting cases. q16 still fails strict JSON/evidence validation; full-forty faithfulness remains unavailable. Human label/faithfulness review remains pending. The challenge is not certified complete.
+**Historical provider checkpoint, 29 November 2026 (Asia/Calcutta).** The approved Kimi run finished at **96/96 additional SDK inference requests**, including the planned demos. Retrieval and answer demonstrations pass their observed checks. Offline **format-aware-v2** revalidation accepts **39/40** saved judgments, recovering all 18 formatting cases. q16 still fails strict JSON/evidence validation; full-forty faithfulness remains unavailable. Human label/faithfulness review remains pending. The challenge is not certified complete. The new conversation integration below has separate offline evidence; it does not extend that provider validation.
 
 Authority: [original PDF](../../documents/references/agentic-ai-15-challenges.pdf), page 8, **Advanced RAG, measured**, and [source extraction](../../documents/references/source-extracted.txt). This main document owns requirements, decisions, changes, stages/status, general demos, setup history and verification. [NOTES.md](NOTES.md) contains only actual Break It experiments and directly related outcomes/learning. [Implementation plan](IMPLEMENTATION_PLAN.md) and [AWS connection details](AWS_CONNECTION.md) are supporting references.
 
 **Documentation convention:** General details belong in the main `challengeN.md`; its notebook is reserved for real Break It prompts, observed outputs and experiment-specific learning. Apply this convention to future challenges when they are started; no future challenge file is created here.
 
 **Local evidence:** At the user's request, `/challenges/challenge5/evidence/` is ignored by Git. All linked raw responses, ledgers, reports and logs remain intact locally; they were not included in the implementation commit. Measured summaries and limitations remain in this canonical document.
+
+## Minimum conversation integration — 30 November 2026
+
+The existing native chat request now offers one additional typed workflow, `answer_documents`. The chat instruction requires this workflow for Meridian policy/catalog questions and implicit follow-ups; casual greetings and genuinely ambiguous questions can receive direct conversation/clarification. Selection uses the existing Sonnet/original chat request, not a new classifier or keyword router. The workflow invokes the existing `cmd_ask` in advanced mode on the task/Kimi route, reusing `retrieve_advanced` and the existing citation checks. It passes the original question as literal data and only prior successful history; native tool/reasoning blocks are not saved. Full debug dumps are **not** forced in ordinary chat. Explicit `ask --debug` remains available.
+
+All existing advanced query steps execute behind a selected policy/catalog turn: optional history rewrite, policy applicability filtering, local BGE dense + BM25/RRF, local MiniLM reranking and five selected chunks. Structure-aware source chunking remains an ingest/update operation. Real stream deltas/progress and exactly-once selection/rewrite/answer usage are retained. Empty, interrupted, truncated or citation-rejected drafts do not become successful session history; failed chat turns also restore any history removed while trimming. Existing save/load/reset, native ingest/extraction routing, eight slash commands and explicit CLI naive defaults remain intact.
+
+**Latest scope decision:** the user requested minimum changes. No new PDF/layout parser, background benchmark/report platform, agent framework, automatic ablation run or paid-authorization subsystem was added. Existing evaluators and reports remain separate. Runtime timings/tokens are not unlabelled-question recall/MRR. The frozen benchmark, source labels, old provider evidence and exhausted historical ledger are preserved. A separate authorized live test now verifies native selection and two completed RAG answers, with the partial/failing outcomes recorded below. Neither controlled event streams nor citation-format acceptance establish full semantic faithfulness.
+
+### Conversational ingestion index correction — 1 December 2026
+
+The native `ingest_policies` workflow now passes `--rag-mode advanced`, matching the index used by ordinary `answer_documents` turns. Previously it wrote to the naive index, so a successful conversational policy load/update could be invisible to the next ordinary question. Both native workflows now honor `DESK_ADVANCED_DB_DIR`. Explicit CLI `ingest` and `/ingest` retain their naive defaults; use `--rag-mode advanced` when loading policies for ordinary chat through those commands. The ingestion skill guidance and native tool description explain this distinction.
+
+The new offline regression uses a real temporary Chroma index with deterministic test embeddings, controlled reranker scores and controlled native/answer event streams. It ingests a temporary Meridian policy with a 45-day return window, verifies the supplied answer context, updates it to 60 days and verifies the old text is absent from the next answer context. The separate naive directory remains untouched. This checks ingestion/update/answer wiring, not live model selection or semantic faithfulness. The pre-fix test reproduced successful naive ingestion followed by an advanced-index-not-found error; the corrected test passes. Fresh retained-suite verification: **C5 67 passed, one opt-in cached CPU probe skipped (68 discovered); C4 37 passed; C3 78 passed**. Actual logs are in [ingestion fix evidence](evidence/ingest-index-fix-20261201/summary.json). No live provider requests were made.
+
+### Follow-up correction and pending live recheck — 30 November 2026
+
+After the user requested completion of the remaining checks, the existing advanced-answer instruction in `src/constants.py` was tightened: preserve the catalog's price string and selling unit, never infer a currency symbol/code absent from the supplied source, and explicitly say when currency is unspecified. This is a prompt correction, not a new semantic validator or a claim that all future model answers are faithful. The retrieval engine, source data and production 16,000-token default are unchanged.
+
+Fresh offline verification after this correction: `.venv/Scripts/python.exe -m unittest discover -s challenges/challenge5 -p 'test_*.py' -v` ran **67 tests: 66 passed, one opt-in cached CPU probe skipped**. The focused conversation run also passed 15 tests with that same optional probe skipped; these are overlapping tests, not additional distinct passes. [Fresh full C5 test log](evidence/conversation-recheck-20261130/offline-tests.txt). `git diff --check` passes.
+
+A local evidence harness is prepared to load the previously accepted returns session, run the bulk follow-up, reset and run exact SKU lookup, then reset and request an unsupported-policy refusal. It allows at most **seven new actual SDK requests**, no retries, existing original/Sonnet and Sugan/Kimi routes at `https://bedrock-runtime.us-east-1.amazonaws.com`, at most **4,096 output tokens per request**; only selected Meridian policy/catalog excerpts and short accepted returns history are included. The harness reserves calls durably, captures actual output and saves successful sessions in an isolated folder. It will not alter the old ledger or old captures. [Prepared local-only harness](evidence/conversation-recheck-20261130/run.py).
+
+**Live status: blocked before execution.** Automatic approval review rejected the new request because the prior explicit approval covered only the already-consumed twelve requests; it did not accept the subsequent generic "do it" as specific authorization for this new payload/destination/budget. **Zero new inference requests were made, and no follow-up ledger exists.** Specific approval for the seven-request/4,096-token check is required before execution. The earlier truncated bulk answer, unsupported currency symbol and uncompleted live refusal remain historical limitations, not newly passed checks. No commit or push.
+
+### Offline verification and actual controlled demonstrations
+
+- Final command after the shared transport fix: `python challenges/challenge5/verify_local.py --output-dir challenges/challenge5/evidence/conversation-20261130/final-tests`. C5 **66 passed, one opt-in CPU probe skipped** (67 discovered), C4 **37 passed**, C3 **78 passed**. [Final saved suite logs/counts](evidence/conversation-20261130/final-tests/summary.json). The earlier pre-fix run remains in `evidence/conversation-20261130/tests/` as historical evidence.
+- The opt-in cached CPU probe then passed separately with `DESK_TEST_CACHED_RAG=1`: actual BGE/Chroma/BM25/RRF/MiniLM/date filtering ran for three normal-chat questions. Native selection, rewrite and answer providers were controlled event fixtures; both AWS client factories were blocked. [Actual trace, payloads, streamed transcript and saved session](evidence/conversation-20261130/cached-chat.json). Its three selections, two rewrites and three answer streams total exactly **57 reported fixture input / 20 output tokens** in the saved session, with six canonical text messages and the original chat-model session setting preserved. These are controlled-provider token counts, not measured live provider prices/accuracy.
+- Actual inputs to that controlled chat were `What is the current returns policy?`, `what about for bulk?`, `MS-VLV-0200 specifications and price`, `/save cached`, `/exit`. The first two responses explicitly began `Controlled provider fixture, selected passage:` followed by a real retrieved October returns passage/citation. The third began `Controlled catalog fixture:` followed by the actual retrieved product fields/citation. These are wiring demonstrations, not actual Kimi-generated answers. A first probe incorrectly required a specific returns chunk for a broad question; it failed before the fixture was corrected to validate the actual selected current-policy passage. No retrieval setting, source or golden label was changed to repair that fixture.
+- Fifteen focused event-stream tests plus the separate opt-in CPU probe cover task/chat routing, prior successful history, original identifiers/decimal/unit strings, no forced debug dump, greetings/ambiguity without retrieval, save/reset/load, exact refusal, unavailable/corrupt-index error propagation, bad citations, interrupted/empty/truncated drafts, rollback after trimming, real incremental text callbacks, reasoning exclusion, strict tool arguments, dash-prefixed original question and unchanged menu/CLI defaults. The observed Bedrock empty-argument event shape is exercised, and missing required ingest arguments still cannot execute a workflow. Existing native ingestion/extraction and C4/C5 source/date/reranker/budget checks remain covered by retained suites. Including the separately passed CPU probe, **182 distinct tests were exercised successfully**; the skipped discovery is not counted as an extra pass.
+
+The new application changes are confined to `src/constants.py`, `src/skill_tools.py`, `src/desk.py`, the small `src/advanced_rag/conversation.py` adapter and the empty native-argument transport fix in `src/model.py`. Bedrock emitted a completed zero-parameter tool call with an empty input delta; the shared stream parser now treats that as `{}`. Malformed JSON and missing required typed workflow fields still fail. New focused tests are in `test_conversation.py`; the existing evaluator/report scripts, retriever, configured models, credentials, source corpus, labels and historical evidence are unchanged. Human review and q16 remain pending; C5 still has no live order/cancellation/calculator tools.
+
+### Bounded real-provider conversation — 30 November 2026
+
+**Actual run, not a mocked model selection.** The user explicitly approved selected Meridian policy/catalog text and short chat history going to the existing Bedrock routes, at most **12 actual SDK requests**, at most **1,024 output tokens per request**. The existing original/Sonnet route handled conversation/native selection; Sugan/Kimi handled the rewrite/answers. No identity probes, fallback, provider/model reassignment, automatic retries or full benchmark/judge were run. All twelve requests are now spent; no further provider request is authorized by this cap.
+
+The evidence process fed the following real strings to the production `cmd_chat` reader and captured actual provider streams. It changed only the process-local output cap, SDK/application attempt limit (one), capture hooks and isolated session-save location. It did not force a model selection, rewrite a question/context or inject model-thinking settings. The production output limit is unchanged: `DESK_MAX_TOKENS` when set, otherwise `DEFAULT_CHAT_MAX_TOKENS=16000`; the project `.env` has no `DESK_MAX_TOKENS` setting. A draft failing at the test cap is not evidence that a full production-cap follow-up completed or failed.
+
+| Phase/scenario | Actual observed outcome |
+| --- | --- |
+| Initial phase, requests 1–5 | Greeting completed. Sonnet selected `answer_documents` for the policy/SKU/unsupported-policy questions, but Bedrock supplied an empty tool-input delta and the old JSON parser rejected it before dispatch. The follow-up correctly asked for clarification after the failed policy turn left no accepted topic. No RAG answer was accepted. This failed capture is preserved, not overwritten. |
+| Shared transport correction | A completed empty input is interpreted as `{}`; strict typed workflow validation remains. Offline tests cover the observed shape and continued rejection of missing required ingest fields. Source-version hashes distinguish requests 1–5 from the fixed source used for requests 6–12. |
+| Current returns, requests 6–7 | Real native selection → actual advanced retrieval/reranking → real Kimi answer. Completed and citation-format accepted: newer October 2025 policy, 45 days and 10% restocking fee. |
+| Save/reset/load | `/save returns`, `/reset`, `/load returns` saved and restored the two accepted canonical text messages and their token totals, with no inference for those commands. |
+| Bulk follow-up, requests 8–10 | Real native selection and real Kimi rewrite preserved the returns topic from the loaded successful history. Real advanced retrieval selected the current returns/bulk context. The streamed final answer hit `max_tokens` at 1,024 output tokens and was visibly rejected, with no accepted bulk turn recorded. **Live follow-up final-answer acceptance remains unverified.** |
+| Fresh SKU, requests 11–12 | After a new reset, real native selection → actual advanced retrieval → real Kimi answer completed and passed citation-format checks for `MS-VLV-0200`/`catalog.csv#1`. Numeric base price `18.50`, unit `EA` and listed specifications match the catalog. The answer added `$`; selected source text does not explicitly establish a currency, so that symbol remains a semantic-faithfulness caveat. |
+| Unsupported company-policy refusal | Selected a tool in the original failed-parser phase; no final RAG refusal was completed. Offline refusal paths pass; **live unsupported-policy refusal remains unverified**. No extra requests were made to repair it. |
+
+Actual first-phase inputs (failed historical phase):
+```text
+> Hi
+> /reset
+> What is the current unopened stock return window and restocking fee?
+> what about for bulk?
+> /save returns
+> /reset
+> /load returns
+> What are the specifications and base unit price for MS-VLV-0200?
+> What is Meridian's company policy for employee pet-sitting reimbursement?
+> /save final
+> /exit
+```
+
+Actual corrected returns conversation inputs:
+```text
+> /reset
+> What is the current unopened stock return window and restocking fee?
+> /save returns
+> /reset
+> /load returns
+> what about for bulk?
+```
+
+Accepted current-returns answer, exactly as saved:
+```text
+The current policy is the newer **Meridian Supply Co. – Returns Policy Update**, **POL-011, version 2.0**, effective **October 1, 2025**, for orders placed on or after that date [returns-2025-10.md#1].
+
+- **Return window:** Unopened, unused stock products may be requested for return within **45 calendar days after delivery**. The day after delivery is day one, and requests received on day 45 qualify for review [returns-2025-10.md#1].
+- **Restocking fee:** A discretionary return of conforming goods incurs a **10% restocking fee**, calculated on the net merchandise value paid for the returned quantity after its original bulk discount [returns-2025-10.md#2]. Verified fulfillment errors, transit damage, and accepted warranty defects carry no restocking fee under their respective review processes [returns-2025-10.md#2].
+```
+
+Actual bulk standalone search query (original answer question remained `what about for bulk?`):
+```text
+Meridian Supply Co. Returns Policy Update POL-011 version 2.0 effective October 1, 2025: bulk order return window and restocking fee for unopened, unused stock products, including whether the 45-calendar-day window and 10% restocking fee after the original bulk discount apply
+```
+
+Actual incomplete bulk draft (not an accepted answer):
+```text
+For **bulk orders**, unopened, unused stock products follow the same rules under **Meridian Supply Co. – Returns Policy Update, POL-011, Version 2.0, effective 2025-10-01**, the newer update for orders placed on or after October 1, 2025; earlier orders use the version in force on their order date. [returns-2025-10.md#1]
+
+- **Return window:** Request within **45 calendar days after delivery**. The day after delivery is day 1; day 45 qualifies for review, while day 46 requires an exception decision. [returns-2025-10.md#1]
+- **Restocking fee:** A discretionary return of conforming goods carries a **10% fee**, calculated on the **net merchandise value paid for the returned quantity after its original bulk discount**—not the undiscounted list value. [returns-2025-10.md#2]
+- Bulk discounts are determined separately per order line and SKU: 0% for 1–49, 5% for 50–199, 10% for 200–499, and 15% for 500 or more selling units. [bulk
+Answer stopped with max_tokens; displayed draft is incomplete and was not saved.
+```
+
+Actual independent SKU conversation inputs:
+```text
+> /reset
+> What are the specifications and base unit price for MS-VLV-0200?
+> /save final
+> /exit
+```
+
+Accepted SKU answer, exactly as saved (currency caveat above still applies):
+```text
+**MS-VLV-0200 — Brass Ball Valve 1/2 in NPT** [catalog.csv#1]
+
+- **Base unit price:** $18.50 [catalog.csv#1]
+- **Specifications:** Type: Brass Ball Valve; Size: 1/2 in; Series: NPT; Selling unit: EA; Max pressure: 600 PSI; Connection: female NPT. [catalog.csv#1]
+```
+
+#### Accounting, sessions and preservation
+
+- One cumulative ledger: **12/12 SDK invocations**, eight Sonnet selection/conversation calls and four Kimi task calls, twelve distinct response IDs, each payload hash verified. Transport acceptance is not application/semantic success. The first five records and all prior retest records remained unchanged as later requests were appended; the original five-request report is still the original failed report.
+- Reported usage across all phases: **22,869 input tokens + 4,295 cache-write input tokens = 27,164 sent input tokens**, zero cache-read tokens, **3,193 output tokens**. No complete cost estimate is asserted. Selection, rewrite and answer calls are each counted once. Footer `attempts 2/3` aggregates separate workflow calls; it does not mean a retry occurred.
+- Saved successful returns session: **4,184 input / 752 output**, two canonical messages. Saved fresh-SKU session: **3,760 input / 515 output**, two canonical messages. Both totals equal their actual ledger calls including cache-write input; no native reasoning/tool blocks were stored in canonical text.
+- Actual model deltas/progress were captured as produced, with the draft/citation-check notice and a visible truncation rejection. No simulated streaming or full debug dump was used. The bulk rewrite received only the two restored successful returns messages; it did not contain a duplicate current turn.
+- The last live source-version snapshot matches all current application source files. The advanced source manifest, `.env`, all **66 protected original evidence files** and the historical **96-request** ledger remain unchanged. Golden labels/source text and the naive index were not altered. `NOTES.md` was not changed.
+
+[Cumulative ledger](evidence/conversation-live-20261130T230244-413f03b3/ledger.json), [initial failed phase](evidence/conversation-live-20261130T230244-413f03b3/report.json), [corrected returns/follow-up report](evidence/conversation-live-20261130T230244-413f03b3/targeted-retest/report.json), [fresh-SKU report](evidence/conversation-live-20261130T230244-413f03b3/fresh-sku/report.json), [offline reconciliation/provenance checks](evidence/conversation-live-20261130T230244-413f03b3/verification.json). Raw actual request/response events, transcripts and sessions remain locally in this ignored evidence folder.
+
+**Result:** the minimum code integration is implemented and offline-reviewed. Real ordinary-chat selection and completed RAG answers are demonstrated for current returns and exact SKU. The bulk final-answer acceptance at the bounded test cap, live unsupported-policy refusal, added currency semantics, original q16, full-forty faithfulness and human review remain open. New PDF/background/report infrastructure remains deferred. No commit, push, branch change or new live budget was created.
 
 ## Current architecture — terminal, retrieval and evaluation
 
@@ -23,7 +148,7 @@ flowchart TD
     end
 
     subgraph OTHER["Existing alternate routes"]
-        CHAT["Ordinary conversation<br/>Bedrock Sonnet / original account"]
+        CHAT["Conversation and native workflow selection<br/>Bedrock Sonnet / original account"]
         NAIVE["Default ask: existing naive RAG<br/>Kimi task route; baseline preserved"]
         TASK["Other model workflows<br/>Bedrock Kimi 3.1 / Sugan account"]
     end
@@ -35,7 +160,7 @@ flowchart TD
     NAIVE -->|"real answer"| T
     TASK -->|"real workflow progress and results"| T
 
-    subgraph RAG["Opt-in advanced RAG: --rag-mode advanced"]
+    subgraph RAG["Advanced RAG: selected ordinary policy/catalog turns or explicit advanced ask"]
         Q["Original question<br/>plus prior successful history"]
         HISTORY{"Prior successful history?"}
         REWRITE["Kimi / Sugan<br/>standalone-query rewrite"]
@@ -70,6 +195,7 @@ flowchart TD
         CHECK -->|"fail"| REJECT
     end
     ROUTE -->|"advanced ask, including /ask inside chat"| Q
+    CHAT -->|"answer_documents selected: original question and successful history"| Q
     ANSWER -.->|"real streamed deltas: draft until checked"| T
     SAVE -->|"accepted result"| T
     REJECT --> T
