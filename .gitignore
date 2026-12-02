@@ -4,6 +4,8 @@
 __pycache__/
 *.py[cod]
 
+challenges/*
+
 # Python tooling caches and coverage
 .pytest_cache/
 .mypy_cache/
