@@ -46,3 +46,15 @@ progress and persisted validated results for workflows, and immediate local
 results for save/load/reset/exit. Do not simulate streaming or call a model to
 animate local operations. RAG deltas are drafts until final citation-format checks;
 rejected/interrupted drafts must be visibly marked and not saved as successful turns.
+
+
+For the opt-in C10 harness, approval waits are durable suspended sessions; do not
+block a terminal waiting for a future manager reply. For an approval-required refund, a customer notice requires the matching
+approval and a successful local refund receipt first.
+Run the configured validator after changes and before declaring completion;
+checks and local drafts do not imply that email was sent or a real refund issued.
+
+To request an ask-gated action, invoke the intended protected tool with its
+arguments; the host checks permission before any effect and suspends if approval
+is missing. Asking in prose creates no durable request. Claim a suspended approval
+only when the host returned a pending request ID; never invent or grant approval.

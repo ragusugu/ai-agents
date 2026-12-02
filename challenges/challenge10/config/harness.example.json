@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "policy": {
+    "version": 1,
+    "mode": "ask-on-write",
+    "tools": {
+      "context_search": {"effect": "read", "decision": "allow"},
+      "context_read": {"effect": "read", "decision": "allow"},
+      "context_notes": {"effect": "write", "decision": "allow"},
+      "harness_verify": {"effect": "read", "decision": "allow"},
+      "skill_load": {"effect": "read", "decision": "allow"},
+      "skill_run": {"effect": "write", "decision": "allow"},
+      "sandbox_run": {"effect": "write", "decision": "ask"},
+      "fixture__list_orders": {"effect": "read", "decision": "allow"},
+      "fixture__cleanup_orders": {"effect": "write", "decision": "ask"},
+      "fixture__refund": {"effect": "write", "decision": "allow", "arguments": [
+        {"path": "amount", "above": "10000", "decision": "deny"},
+        {"path": "amount", "above": "5000", "decision": "ask"}
+      ]},
+      "fixture__draft_notice": {"effect": "write", "decision": "ask", "requires": ["fixture__refund"]}
+    }
+  },
+  "instructions": "AGENTS.md",
+  "skills": "skills",
+  "image": null,
+  "references": "challenges/challenge10/fixtures/orders.json",
+  "artifacts": "$work",
+  "require_artifact": false
+}

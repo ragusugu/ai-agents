@@ -44,6 +44,26 @@ class Artifacts:
     MAX_ITEM = 4_000_000
     PAGE_CHARS = 2048
 
+    @classmethod
+    def restore(cls, directory):
+        directory=Path(directory)
+        if directory.is_symlink() or directory.is_junction():
+            raise DeskError('Context resume directory cannot be a link.')
+        instance=cls.__new__(cls)
+        instance.directory=directory.resolve();instance.handles={};instance.written=0
+        instance.notes_path=instance.directory/'notes.md'
+        instance.read_notes()
+        for path in directory.glob('payload_*.json'):
+            handle=path.stem
+            if path.is_symlink() or not re.fullmatch(r'payload_[0-9a-f]{64}',handle):
+                raise DeskError('Invalid resumed payload file.')
+            raw=path.read_bytes()
+            if len(raw)>cls.MAX_ITEM or hashlib.sha256(raw).hexdigest()!=handle[8:]:
+                raise DeskError('Resumed payload integrity failure.')
+            instance.handles[handle]=(path,handle[8:],len(raw));instance.written+=len(raw)
+        if instance.written>cls.MAX_BYTES:raise DeskError('Resumed context storage limit exceeded.')
+        return instance
+
     def __init__(self, directory):
         self.directory = Path(directory).resolve()
         # Each context run has a new UUID directory, never reuse another run's state.

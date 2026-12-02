@@ -101,6 +101,13 @@ DEFAULT_SAMPLE_SIZE = 15
 
 
 def _validate_context_options(args):
+    harness = getattr(args, 'harness_config', None)
+    if getattr(args, 'resume', None) and not harness:
+        raise DeskError('--resume requires --harness-config.')
+    if harness and not (getattr(args, 'agent', False) and getattr(args, 'mcp_config', None)):
+        raise DeskError('--harness-config requires --agent --mcp-config.')
+    if getattr(args, 'resume', None) and getattr(args, 'command', None) != 'ask':
+        raise DeskError('Native --resume uses ask with the original question; ordinary chat save/load is unchanged.')
     enabled = getattr(args, 'context_engineering', False)
     if enabled and not (getattr(args, 'agent', False) and getattr(args, 'mcp_config', None)):
         raise DeskError('--context-engineering requires --agent --mcp-config.')
@@ -326,6 +333,10 @@ def _agent_run(question, args, *, client, model, history, emit):
         if getattr(args, 'agent_todo', False):
             from agent_loop.todo_experiment import enable_todo
             enable_todo(registry)
+    if getattr(args, 'harness_config', None):
+        from harness.runtime import run_harness
+        return run_harness(question,args=args,original=registry,model=model,client=client,history=history,
+            limits=_agent_limits(args,model),emit=emit,progress=ui.progress_event)
     model_fields = None
     if getattr(args, 'context_engineering', False):
         from context_engineering.policy import ContextRegistry
@@ -1069,10 +1080,26 @@ def cmd_ingest(args):
     return dict(command="ingest", ingest=result, text=summary)
 
 
+def cmd_harness_approval(args):
+    from harness.journal import Journal
+    from pathlib import Path
+    journal=Journal(Path(SRC_DIR).parent/'.desk/harness',args.session)
+    if not journal.path.exists():raise DeskError('Session does not exist.')
+    with journal.exclusive():
+        journal.decide(args.request,args.decision,args.actor)
+    print('Local approval decision recorded. Resume the original task explicitly; no tool ran.')
+
+
 def build_parser():
     """The CLI and chat suggestions share this command/option definition."""
     parser = argparse.ArgumentParser(prog="desk", description="Desk: Meridian Supply Co. assistant")
     sub = parser.add_subparsers(dest="command")
+    approval = sub.add_parser('harness-approve',help='record a local C10 approval decision without a model call')
+    approval.add_argument('session')
+    approval.add_argument('request')
+    approval.add_argument('--decision',choices=['approve','deny'],required=True)
+    approval.add_argument('--actor',required=True,help='local simulation label, not authenticated identity')
+    approval.set_defaults(func=cmd_harness_approval)
 
     ask = sub.add_parser("ask", help="send one question to the model")
     ask.add_argument("question", nargs="+")
@@ -1092,6 +1119,8 @@ def build_parser():
     chat.set_defaults(func=cmd_chat)
 
     for target in (ask, chat):
+        target.add_argument('--harness-config', help='opt in to C10 permissions, hooks and durable sessions')
+        target.add_argument('--resume', help='resume an interrupted C10 native session ID (ask only)')
         target.add_argument('--agent', action='store_true', help='opt in to bounded multi-step agent mode')
         target.add_argument('--mcp-config', help='discover agent capabilities from an MCP server configuration')
         target.add_argument('--context-engineering', action='store_true', help='opt in to C9 context budgeting for the MCP agent')
@@ -1172,7 +1201,7 @@ def _dispatch_cli(argv=None, *, raise_errors=False):
     if not getattr(args, "func", None):
         parser.print_help()
         return 0, None
-    if args.command in {"chat", "ingest", "rebuild-output"}:
+    if args.command in {"chat", "ingest", "rebuild-output", "harness-approve"}:
         # Ingest/recovery are local. Chat resolves its model itself and keeps
         # save/load/reset/ingest provider clients lazy.
         details = nullcontext()

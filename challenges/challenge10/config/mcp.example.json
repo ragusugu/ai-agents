@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "timeout_seconds": 60,
+  "servers": {
+    "fixture": {
+      "transport": "stdio",
+      "command": ".venv/Scripts/python.exe",
+      "args": ["challenges/challenge10/reference_server.py", "--marker", ".desk/c10-synthetic-cleanup.json"],
+      "env": {"PYTHONPATH": "src"},
+      "allow_tools": ["list_orders", "cleanup_orders"]
+    }
+  }
+}

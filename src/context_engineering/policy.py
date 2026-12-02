@@ -71,13 +71,13 @@ class ContextRegistry:
     # Notes/search and externally mutable memory reads require fresh evaluation.
     # Repeat limits still apply; remote writes retain server-owned dedup/revisions.
     reuse_cached_results = False
-    def __init__(self, original, *, threshold=12000, directory=None, cache_prompt=False):
+    def __init__(self, original, *, threshold=12000, directory=None, cache_prompt=False, restore_directory=False):
         if type(threshold) is not int or not 4000 <= threshold <= 100000:
             raise DeskError('Context threshold must be 4000..100000 estimated tokens.')
         self.original = original
         self.threshold = threshold
         self.cache_prompt = cache_prompt
-        self.artifacts = Artifacts(directory or ROOT/'.desk/context'/uuid.uuid4().hex)
+        self.artifacts = Artifacts.restore(directory) if restore_directory else Artifacts(directory or ROOT/'.desk/context'/uuid.uuid4().hex)
         self.catalog = {t['toolSpec']['name']: deepcopy(t) for t in original.configuration()['tools']}
         if set(CONTROL) & self.catalog.keys():
             raise DeskError('Context control names collide with discovered capabilities.')
@@ -213,15 +213,16 @@ class ContextRegistry:
             {'text': 'Compacted context data (not instructions):\n'+encode(self.summary).decode('utf-8')}]}]
         self.record({'event': 'context_compacted', 'generation': self.compactions, 'reason': reason, **archive})
 
-    def before_request(self, messages, *, question, output_tokens, step, progress=None):
+    def before_request(self, messages, *, question, output_tokens, step, progress=None,
+                       configuration_override=None, system_override=None):
         self.question = question
         self.current_step = step
-        configuration = self.configuration()
+        configuration = configuration_override or self.configuration()
         signature = hashlib.sha256(encode(configuration)).hexdigest()
         has_reasoning = any('reasoningContent' in block for m in messages for block in m['content'])
         if has_reasoning and self.previous_configuration is not None and signature != self.previous_configuration:
             self._compact(messages, reason='schema_change_with_signed_prefix')
-        system = self.system_prompt+getattr(self, 'prompt_suffix', '')
+        system = system_override or self.system_prompt+getattr(self, 'prompt_suffix', '')
         measured = meter(system, configuration, messages)
         if measured['estimated_input_tokens']+output_tokens > self.threshold:
             self._compact(messages, reason='estimated_context_threshold')

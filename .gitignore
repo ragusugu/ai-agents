@@ -16,6 +16,12 @@ htmlcov/
 data/
 scripts/
 
+# Versioned C10 runtime skill entry points (other local scripts remain ignored)
+!skills/delay-apology/scripts/
+!skills/delay-apology/scripts/run.py
+!skills/monthly-order-report/scripts/
+!skills/monthly-order-report/scripts/run.py
+
 # Chat session files
 sessions/
 save/
@@ -35,6 +41,7 @@ destination/
 /challenges/challenge7/evidence/
 /challenges/challenge8/evidence/
 /challenges/challenge9/evidence/
+/challenges/challenge10/evidence/
 
 # Local-only draft envelopes
 /outbox/

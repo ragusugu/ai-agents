@@ -24,7 +24,7 @@ class StopRun(Exception):
 
 
 def run(question, *, client, model, limits, registry=None, history=None,
-        on_text=None, progress=None, temperature=None, transport=None, clock=time.monotonic, model_fields=None):
+        on_text=None, progress=None, temperature=None, transport=None, clock=time.monotonic, model_fields=None, resume_state=None):
     if not isinstance(limits, Limits): raise DeskError('Explicit valid agent limits are required.')
     if not isinstance(question, str) or not question.strip(): raise DeskError('A nonempty agent question is required.')
     if history is not None and not isinstance(history, list):
@@ -51,6 +51,27 @@ def run(question, *, client, model, limits, registry=None, history=None,
     operations, pending, repeats, cache, seen_ids = [], [], {}, {}, set()
     unknown_usage = False
     accepted, final_text, reason, status = False, '', None, 'stopped'
+    queued_response = None
+    if resume_state is not None:
+        messages = deepcopy(resume_state['messages'])
+        queued_response = deepcopy(resume_state['queued_response'])
+        usage = deepcopy(resume_state['usage'])
+        steps, sdk_invocations = resume_state['steps'], resume_state['sdk_invocations']
+        tokens, cost = resume_state['tokens'], Decimal(resume_state['cost'])
+        operations = deepcopy(resume_state['operations'])
+        repeats, seen_ids = dict(resume_state['repeats']), set(resume_state['seen_ids'])
+        unknown_usage = resume_state['unknown_usage']
+        start = clock()-resume_state['elapsed_s']; deadline=start+limits.seconds
+        if unknown_usage or steps>limits.max_steps or tokens>limits.token_budget:
+            raise DeskError('Unsafe or exhausted saved run; no further execution.')
+
+    def checkpoint():
+        if hasattr(registry, 'checkpoint'):
+            registry.checkpoint({'messages': messages, 'queued_response': queued_response,
+                'usage': usage, 'steps': steps, 'sdk_invocations': sdk_invocations,
+                'tokens': tokens, 'cost': str(cost), 'operations': operations,
+                'repeats': repeats, 'seen_ids': sorted(seen_ids), 'unknown_usage': unknown_usage,
+                'elapsed_s': max(0,clock()-start)})
 
     def boundary():
         if clock() >= deadline: raise StopRun('wall_clock_timeout')
@@ -73,54 +94,59 @@ def run(question, *, client, model, limits, registry=None, history=None,
             'accounting': 'reported checkpoint; final-call input may exceed estimate; not a strict total-token/money cap'}})
         while True:
             boundary()
-            if steps >= limits.max_steps: raise StopRun('max_steps')
-            if limits.output_tokens > limits.token_budget-tokens: raise StopRun('output_reservation_exceeds_token_checkpoint')
-            if limits.cost_budget is not None and cost+price_charge({'outputTokens': limits.output_tokens}, limits.prices) > limits.cost_budget:
-                raise StopRun('output_reservation_exceeds_cost_checkpoint')
-            if hasattr(registry, 'before_request'):
-                registry.before_request(messages, question=question, output_tokens=limits.output_tokens,
-                                        step=steps+1, progress=progress)
-            # No implicit clipping/trimming of a native sequence or full evidence.
-            if len(json.dumps(messages, ensure_ascii=False, default=lambda _: '<native-binary>').encode('utf-8')) > 1_000_000:
-                raise StopRun('native_context_payload_limit')
-            steps += 1
-            registry.record({'event': 'request_reserved', 'step': steps, 'model': model,
-                             'output_reserved': limits.output_tokens, 'reported_tokens_before': tokens,
-                             'remaining_seconds': max(0, deadline-clock())})
-            if progress: progress({'kind': 'agent_step', 'message': f'Agent step {steps}/{limits.max_steps}: requesting model…'})
-            try:
-                response = transport(client, model, deepcopy(messages), limits.output_tokens, getattr(registry, 'system_prompt', PROMPT)+getattr(registry, 'prompt_suffix', ''),
-                    tool_config=registry.configuration(), temperature=temperature, on_text=on_text,
-                    **({'deadline_monotonic': time.monotonic()+max(0, deadline-clock()), 'on_request': sdk_started,
-                        **({'model_fields': model_fields} if model_fields is not None else {})}
-                       | ({'prompt_cache': True} if getattr(registry, 'cache_prompt', False) else {})
-                       if transport is stream_tool_turn else {}))
-            except (DeskError, KeyboardInterrupt) as exc:
-                failed_usage = getattr(exc, 'response_usage', None)
+            if queued_response is None:
+                if steps >= limits.max_steps: raise StopRun('max_steps')
+                if limits.output_tokens > limits.token_budget-tokens: raise StopRun('output_reservation_exceeds_token_checkpoint')
+                if limits.cost_budget is not None and cost+price_charge({'outputTokens': limits.output_tokens}, limits.prices) > limits.cost_budget:
+                    raise StopRun('output_reservation_exceeds_cost_checkpoint')
+                if hasattr(registry, 'before_request'):
+                    registry.before_request(messages, question=question, output_tokens=limits.output_tokens,
+                                            step=steps+1, progress=progress)
+                # No implicit clipping/trimming of a native sequence or full evidence.
+                if len(json.dumps(messages, ensure_ascii=False, default=lambda _: '<native-binary>').encode('utf-8')) > 1_000_000:
+                    raise StopRun('native_context_payload_limit')
+                steps += 1
+                registry.record({'event': 'request_reserved', 'step': steps, 'model': model,
+                                 'output_reserved': limits.output_tokens, 'reported_tokens_before': tokens,
+                                 'remaining_seconds': max(0, deadline-clock())})
+                if progress: progress({'kind': 'agent_step', 'message': f'Agent step {steps}/{limits.max_steps}: requesting model…'})
                 try:
-                    tokens += usage_charge(failed_usage)
-                    usage = combine_usage(usage, failed_usage)
-                    if limits.prices: cost += price_charge(failed_usage, limits.prices)
+                    response = transport(client, model, deepcopy(messages), limits.output_tokens, getattr(registry, 'system_prompt', PROMPT)+getattr(registry, 'prompt_suffix', ''),
+                        tool_config=registry.configuration(), temperature=temperature, on_text=on_text,
+                        **({'deadline_monotonic': time.monotonic()+max(0, deadline-clock()), 'on_request': sdk_started,
+                            **({'model_fields': model_fields} if model_fields is not None else {})}
+                           | ({'prompt_cache': True} if getattr(registry, 'cache_prompt', False) else {})
+                           if transport is stream_tool_turn else {}))
+                except (DeskError, KeyboardInterrupt) as exc:
+                    failed_usage = getattr(exc, 'response_usage', None)
+                    try:
+                        tokens += usage_charge(failed_usage)
+                        usage = combine_usage(usage, failed_usage)
+                        if limits.prices: cost += price_charge(failed_usage, limits.prices)
+                    except DeskError:
+                        unknown_usage = True
+                        tokens += limits.output_tokens  # Unknown actual input is not falsely reported as zero.
+                    registry.record({'event': 'request_failed', 'step': steps, 'raw_usage': failed_usage,
+                                     'usage_unknown': unknown_usage, 'reported_token_charge': tokens})
+                    for rejected in getattr(exc, 'tool_requests', []):
+                        registry.record({'event': 'rejected_protocol_call', 'step': steps, **rejected})
+                    raise
+                try:
+                    charged = usage_charge(response.get('usage'))
                 except DeskError:
                     unknown_usage = True
-                    tokens += limits.output_tokens  # Unknown actual input is not falsely reported as zero.
-                registry.record({'event': 'request_failed', 'step': steps, 'raw_usage': failed_usage,
-                                 'usage_unknown': unknown_usage, 'reported_token_charge': tokens})
-                for rejected in getattr(exc, 'tool_requests', []):
-                    registry.record({'event': 'rejected_protocol_call', 'step': steps, **rejected})
-                raise
-            try:
-                charged = usage_charge(response.get('usage'))
-            except DeskError:
-                unknown_usage = True
-                tokens += limits.output_tokens
-                raise
-            tokens += charged
-            usage = combine_usage(usage, response['usage'])
-            if limits.prices: cost += price_charge(response['usage'], limits.prices)
-            registry.record({'event': 'response', 'step': steps, 'raw_usage': response['usage'],
-                             'reported_tokens_after': tokens, 'estimated_cost_usd': str(cost) if limits.prices else None,
-                             'stop': response.get('stop')})
+                    tokens += limits.output_tokens
+                    raise
+                tokens += charged
+                usage = combine_usage(usage, response['usage'])
+                if limits.prices: cost += price_charge(response['usage'], limits.prices)
+                registry.record({'event': 'response', 'step': steps, 'raw_usage': response['usage'],
+                                 'reported_tokens_after': tokens, 'estimated_cost_usd': str(cost) if limits.prices else None,
+                                 'stop': response.get('stop')})
+                queued_response = response
+                checkpoint()
+            else:
+                response = queued_response
             if response['usage']['outputTokens'] > limits.output_tokens: raise DeskError('Provider exceeded reserved output limit.')
             # Record every emitted native call, including calls stopped before
             # execution. AgentRegistry hashes long/draft arguments safely.
@@ -186,6 +212,7 @@ def run(question, *, client, model, limits, registry=None, history=None,
                 results.append(result)
                 boundary()
             messages.extend([response['message'], {'role': 'user', 'content': results}])
+            queued_response = None
     except StopRun as exc:
         reason = str(exc)
     except KeyboardInterrupt:
@@ -208,11 +235,17 @@ def run(question, *, client, model, limits, registry=None, history=None,
         registry.record({'event': 'run_finished', **{k: v for k, v in result.items() if k not in {'text', 'question', 'usage'}}})
     except DeskError as exc:
         result.update(accepted=False, status='failed', text='', stop_reason=str(exc))
+    if hasattr(registry, 'on_stop'):
+        try:
+            registry.on_stop(result)
+        except (DeskError, OSError, ValueError) as exc:
+            result.update(accepted=False,status='failed',text='',stop_reason=str(exc))
     return result
 
 
 def partial_text(result):
-    return (f"Agent {result['status']}: {result['stop_reason']}. "
+    return ((f"Harness session {result['harness_session']}. " if result.get('harness_session') else '')+
+            f"Agent {result['status']}: {result['stop_reason']}. "
             f"Completed {result['completed_operations']}; failed {result['failed_operations']}; "
             f"pending {len(result['pending'])}; model requests {result['provider_requests']}. "
             f"Tool receipts: {json.dumps(result['draft_receipts'], ensure_ascii=False)}. "
