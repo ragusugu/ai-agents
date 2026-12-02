@@ -139,6 +139,7 @@ def config_for_stdio(*, synthetic=False, aliases=('meridian',), count=12):
 class MCPTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        (ROOT/'challenges/challenge8/evidence').mkdir(parents=True, exist_ok=True)
         base = ROOT/'.desk/c8-tests'
         base.mkdir(parents=True, exist_ok=True)
         cls.temp = tempfile.TemporaryDirectory(prefix='run-', dir=base)
@@ -272,7 +273,7 @@ class MCPTests(unittest.TestCase):
 
     def test_fresh_request_draft_deduplicates(self):
         args = {'to': 'test@example.com', 'subject': 'Fresh client',
-                'body': 'A synthetic local draft. [shipping.md#2]'}
+                'body': 'A synthetic local draft.'}
         receipts = []
         for ident in [101, 102]:
             status, _, body = rpc(self.server['url'], 'tools/call',

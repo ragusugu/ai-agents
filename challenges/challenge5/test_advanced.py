@@ -5,6 +5,7 @@ import csv
 import io
 import json
 from pathlib import Path
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -386,6 +387,47 @@ class IntegrationTests(unittest.TestCase):
 
 
 class EvaluationTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory(dir=ROOT / ".desk")
+        self.addCleanup(directory.cleanup)
+        self.database = Path(directory.name) / "ablation_table.sqlite3"
+        database_patch = patch("evaluate.ABLATION_DATABASE", self.database)
+        database_patch.start()
+        self.addCleanup(database_patch.stop)
+
+    def test_report_save_refreshes_sqlite_and_keeps_other_reports(self):
+        with tempfile.TemporaryDirectory(dir=ROOT / ".desk") as directory:
+            path = Path(directory) / "report.json"
+            other = Path(directory) / "different-run" / "other.json"
+            other.parent.mkdir()
+            report = dict(stages={"A0": dict(rows={"q01": {}})})
+            write_report(path, report)
+            database = self.database
+            with contextlib.closing(sqlite3.connect(database)) as connection:
+                self.assertEqual(connection.execute(
+                    "SELECT completed, recall_at_5, mrr_at_5, mean_retrieval_s FROM ablation_table"
+                ).fetchone(), (1, None, None, None))
+            write_report(other, dict(stages={"A1": dict(completed=40, recall_at_5=.75)}))
+            report["stages"]["A0"].update(completed=40, recall_at_5=.825,
+                                        mrr_at_5=.7333333333333333, mean_retrieval_s=.26187251999908767)
+            write_report(path, report)
+            write_report(path, report)
+            with contextlib.closing(sqlite3.connect(database)) as connection:
+                self.assertEqual(connection.execute("SELECT COUNT(*) FROM ablation_table").fetchone()[0], 2)
+                self.assertEqual(connection.execute(
+                    "SELECT completed, recall_at_5, mrr_at_5, mean_retrieval_s FROM ablation_table WHERE source_report = ?",
+                    (str(path.resolve()),)
+                ).fetchone(), (40, .825, .7333333333333333, .26187251999908767))
+
+    def test_sqlite_failure_propagates_after_preserving_json(self):
+        with tempfile.TemporaryDirectory(dir=ROOT / ".desk") as directory:
+            path = Path(directory) / "report.json"
+            report = dict(stages={"A0": dict(completed=40, recall_at_5=.825)})
+            with patch("evaluate.store_ablation_table", side_effect=PermissionError("database locked")), self.assertRaisesRegex(PermissionError, "database locked"):
+                write_report(path, report)
+            self.assertEqual(json.loads(path.read_text()), report)
+            self.assertEqual(list(Path(directory).glob("*-checkpoint-*.json")), [])
+
     def test_account_model_and_total_budget_cannot_silently_change_on_resume(self):
         report = dict(provider_model="original-Claude", provider_runs=[dict(requests=[{}]*14)], authorized_provider_total_cap=104)
         self.assertEqual(assert_provider_binding(report,"original-Claude","",90),14)
@@ -411,10 +453,13 @@ class EvaluationTests(unittest.TestCase):
             path=Path(directory)/"report.json"
             write_report(path,{"old":True})
             with patch.object(Path,"replace",side_effect=PermissionError("reader lock")),patch("evaluate.time.sleep"):
-                actual=write_report(path,{"complete":True})
+                actual=write_report(path,{"complete":True,"stages":{"A0":{"completed":40,"recall_at_5":.825}}})
             self.assertNotEqual(actual,path)
             self.assertTrue(json.loads(actual.read_text())["complete"])
             self.assertEqual(json.loads(path.read_text()),{"old":True})
+            with contextlib.closing(sqlite3.connect(self.database)) as connection:
+                self.assertEqual(connection.execute("SELECT source_report, recall_at_5 FROM ablation_table").fetchone(),
+                                 (str(actual.resolve()), .825))
     def test_report_disk_failure_is_propagated_and_preserves_previous_json(self):
         with tempfile.TemporaryDirectory(dir=ROOT / ".desk") as directory:
             path = Path(directory) / "report.json"
