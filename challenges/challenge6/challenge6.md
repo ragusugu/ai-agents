@@ -995,3 +995,9 @@ The original 16-request budget and separate single-turn two-request bound are bo
 Delivery remains on `ch06`; the user authorized a scoped local commit after the final checks. Its actual identity is reported in the completion message; no push is authorized. Evidence is ignored and preserved locally. C5 human review/q16 remain held until all challenges finish; C3 verifier, LLM rerank fallback, context-window redesign and optional PDF parsing remain deferred.
 
 Provider protocol references: [AWS client-side tool use](https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use-client-side.html), [AWS native streaming/reasoning replay](https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference.html).
+
+## Branch review — 2 December 2026
+
+Reviewed the branch tool dispatch, validation, replay and failure boundaries while carrying forward the authorized ch05 changes. The shared native stream cleanup now preserves the original error/call audit and attempt accounting when SDK close fails. Case-insensitive transient-error handling, no replay after visible text/tool output, per-attempt telemetry and automatic SQLite ablation storage are included. The seven measured summaries are in `src/ablation_table.sqlite3`; native chat remains single-attempt.
+
+Local validation: **264 tests run, 263 passed and one optional cached CPU integration skipped** (C6 56, C5 70, C4 37, C3 78, shared regressions 23). The first isolated run lacked model configuration and the imported ch05 chat tests assumed retries; those original failures are retained in local evidence. The final run used explicit offline model selectors and native-chat assertions. Both provider factories were blocked in the challenge verifier; the shared model tests forbid network/AWS. No new paid calls or new live acceptance claim. [Final challenge-suite evidence](evidence/offline-20261202T130107Z/summary.json). This review is prepared for a local branch commit; no push is included.

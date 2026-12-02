@@ -73,6 +73,13 @@ def _describe(exc):
     return f"{type(exc).__name__}: {exc}"
 
 
+def _is_retryable_code(code):
+    """ConverseStream event codes may start lowercase, unlike HTTP errors."""
+    return isinstance(code, str) and code.casefold() in {
+        candidate.casefold() for candidate in RETRYABLE_CODES
+    }
+
+
 def call_model(client, model, messages, temperature, max_tokens, system_prompt=SYSTEM_PROMPT):
     """One Converse call with retry. messages can be a question string or list of dicts."""
     if isinstance(messages, str):
@@ -98,15 +105,16 @@ def call_model(client, model, messages, temperature, max_tokens, system_prompt=S
             latency = time.perf_counter() - start
             blocks = resp["output"]["message"]["content"]
             text = "".join(b["text"] for b in blocks if "text" in b).strip()
-            note_response(resp["usage"], started=start, attempts=attempt)
+            note_response(resp["usage"], started=start, attempts=1)
             return text, resp["usage"], latency, attempt, resp.get("stopReason")
         except ClientError as exc:
+            note_failure(1)
             code = exc.response.get("Error", {}).get("Code", "")
-            if code not in RETRYABLE_CODES:
-                note_failure(attempt)
+            if not _is_retryable_code(code):
                 raise DeskError(f"Request failed (not retryable): {_describe(exc)}") from exc
             last = exc
         except (ReadTimeoutError, ConnectTimeoutError, EndpointConnectionError) as exc:
+            note_failure(1)
             last = exc
 
         if attempt < MAX_ATTEMPTS:
@@ -117,7 +125,6 @@ def call_model(client, model, messages, temperature, max_tokens, system_prompt=S
             )
             time.sleep(delay)
 
-    note_failure(MAX_ATTEMPTS)
     raise DeskError(
         f"Giving up after {MAX_ATTEMPTS} attempts. Last error: {_describe(last)}. "
         "Check your network and AWS credentials, or wait a minute if you are being rate limited."
@@ -184,15 +191,23 @@ def _render_stream(stream, start, *, tool_uses=None, on_text=None, on_usage=None
                     on_usage(usage, first_token)
             else:
                 for key, val in event.items():
-                    if key.endswith("Exception"):
-                        raise DeskError(f"Stream error: {key}: {val.get('message', '')}")
+                    if key.casefold().endswith("exception"):
+                        # Use the same classifier for modeled events and SDK errors.
+                        raise ClientError({"Error": {"Code": key,
+                            "Message": val.get("message", "")}}, "ConverseStream")
     except (ClientError, ReadTimeoutError, ConnectTimeoutError, EndpointConnectionError) as exc:
-        if not parts:
+        if not parts and not tools:
             if reasoning_chunks and on_text is None:
                 print(")", file=sys.stderr, flush=True)
-            raise  # no answer text printed yet, so the caller may safely retry
-        print()
-        raise DeskError(f"Stream broke mid-reply: {_describe(exc)}") from exc
+            raise  # only reasoning/progress has arrived; no answer or tool replay
+        if on_text is None:
+            if reasoning_chunks and first_token is None:
+                print(")", file=sys.stderr, flush=True)
+            print()
+        raise DeskError(
+            f"Stream broke mid-reply: {_describe(exc)}. Displayed draft was not saved; "
+            "no workflow was run and the request was not retried."
+        ) from exc
     if reasoning_chunks and first_token is None and on_text is None:
         print(")", file=sys.stderr, flush=True)  # thought but produced no answer text
     if stop is None:
@@ -232,15 +247,15 @@ def stream_model(client, model, messages, temperature, max_tokens, system_prompt
     last = None
     for attempt in range(1, MAX_ATTEMPTS + 1):
         start = time.perf_counter()
+        observed = False
         try:
             _simulate_failure()
-            observed = False
             def observe_usage(usage, first_token):
                 nonlocal observed
                 if not {"inputTokens", "outputTokens"} <= usage.keys():
                     return
                 observed = True
-                note_response(usage, started=start, first_token=first_token, attempts=attempt)
+                note_response(usage, started=start, first_token=first_token, attempts=1)
             resp = client.converse_stream(
                 modelId=model,
                 system=[{"text": system_prompt}],
@@ -253,22 +268,30 @@ def stream_model(client, model, messages, temperature, max_tokens, system_prompt
                     on_text=on_text, on_usage=observe_usage)
             except (DeskError, KeyboardInterrupt):
                 if not observed:
-                    note_failure(attempt)
+                    note_failure(1)
                 raise
             finally:
                 close = getattr(resp["stream"], "close", None)
                 if close is not None:
-                    close()
+                    try:
+                        close()
+                    except (BotoCoreError, ClientError, OSError):
+                        # Cleanup failure must not mask the stream error or replay
+                        # a response whose text/tool blocks were already received.
+                        pass
             if not observed:
-                note_response(usage, started=start, first_token=first_token, attempts=attempt)
+                note_response(usage, started=start, first_token=first_token, attempts=1)
             return text, usage, latency, first_token, attempt, stop
         except ClientError as exc:
+            if not observed:
+                note_failure(1)
             code = exc.response.get("Error", {}).get("Code", "")
-            if code not in RETRYABLE_CODES:
-                note_failure(attempt)
+            if not _is_retryable_code(code):
                 raise DeskError(f"Request failed (not retryable): {_describe(exc)}") from exc
             last = exc
         except (ReadTimeoutError, ConnectTimeoutError, EndpointConnectionError) as exc:
+            if not observed:
+                note_failure(1)
             last = exc
 
         if attempt < MAX_ATTEMPTS:
@@ -279,7 +302,6 @@ def stream_model(client, model, messages, temperature, max_tokens, system_prompt
             )
             time.sleep(delay)
 
-    note_failure(MAX_ATTEMPTS)
     raise DeskError(
         f"Giving up after {MAX_ATTEMPTS} attempts. Last error: {_describe(last)}. "
         "Check your network and AWS credentials, or wait a minute if you are being rate limited."
@@ -386,7 +408,13 @@ def stream_tool_turn(client, model, messages, max_tokens, system_prompt, *, tool
     finally:
         if stream is not None:
             close = getattr(stream, 'close', None)
-            if close: close()
+            if close:
+                try:
+                    close()
+                except (BotoCoreError, ClientError, OSError):
+                    # Preserve the accepted response or original protocol error.
+                    # Cleanup must not hide requested calls or skip accounting.
+                    pass
         if not observed: note_failure(1)
 
 
@@ -430,7 +458,7 @@ def call_structured_model(client, model, messages, schema, max_tokens, system_pr
                     }},
                 }},
             )
-            note_response(response.get("usage", {}), started=start, attempts=attempt)
+            note_response(response.get("usage", {}), started=start, attempts=1)
             return {
                 "raw_text": "".join(
                     block["text"] for block in response.get("output", {}).get("message", {}).get("content", [])
@@ -443,13 +471,13 @@ def call_structured_model(client, model, messages, schema, max_tokens, system_pr
                 "request_id": response.get("ResponseMetadata", {}).get("RequestId"),
             }
         except (ClientError, BotoCoreError) as exc:
+            note_failure(1)
             code = exc.response.get("Error", {}).get("Code", "ClientError") if isinstance(exc, ClientError) else type(exc).__name__
-            retryable = code in RETRYABLE_CODES or isinstance(
+            retryable = _is_retryable_code(code) or isinstance(
                 exc, (ReadTimeoutError, ConnectTimeoutError, EndpointConnectionError)
             )
             if not retryable or attempt == MAX_ATTEMPTS:
-                note_failure(attempt)
-                category = "capability_error" if code in {"ValidationException", "ParamValidationError"} else "provider_error"
+                category = "capability_error" if code.casefold() in {"validationexception", "paramvalidationerror"} else "provider_error"
                 raise StructuredRequestError(
                     f"Native Bedrock request failed: {_describe(exc)}",
                     attempts=attempt, code=code, category=category,
