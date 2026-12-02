@@ -13,7 +13,7 @@ from agent_loop.github_experiment import GitHubBackends, RepositoryInput, NoRedi
 from agent_loop.tools import AgentRegistry, tool_config
 from tool_calling.backends import ToolError
 from model import DeskError
-from validation_budget import Budget, CountedClient, ROUTES, ENDPOINT
+from validation_budget import Budget, CountedClient, ROUTES, ENDPOINT, save
 from agent_loop.todo_experiment import enable_todo
 
 
@@ -83,6 +83,36 @@ class ExperimentTests(unittest.TestCase):
 
     def binding(self):
         return {'cap': 24, 'max_output_tokens': 1024, 'automatic_retries': 0, 'cases': {'case': {'purpose': 'chat'}}}
+
+    def test_transient_windows_lock_preserves_complete_ledger_publication(self):
+        path = self.folder/'publication.json'
+        save(path, {'old': True})
+        real_replace = Path.replace
+        attempts = []
+        locked = PermissionError('offline Windows lock'); locked.winerror = 32
+        def publish(temporary, destination):
+            attempts.append(1)
+            if len(attempts) == 1:
+                self.assertEqual(json.loads(path.read_text()), {'old': True})
+                raise locked
+            return real_replace(temporary, destination)
+        with patch('validation_budget.Path.replace', autospec=True, side_effect=publish), patch('validation_budget.time.sleep'):
+            save(path, {'new': True})
+        self.assertEqual(json.loads(path.read_text()), {'new': True})
+        self.assertEqual(len(attempts), 2)
+        self.assertEqual(list(self.folder.glob('*.tmp')), [])
+
+    def test_locked_reservation_leaves_old_ledger_and_never_invokes_provider(self):
+        budget = Budget(self.folder/'budget', self.binding()); client = Mock()
+        client.meta.endpoint_url = ENDPOINT; client.meta.config.retries = {'total_max_attempts': 1}
+        wrapped = CountedClient(client, budget, 'case', 'chat')
+        before = budget.path.read_bytes()
+        locked = PermissionError('offline Windows lock'); locked.winerror = 5
+        with patch('validation_budget.Path.replace', side_effect=locked), patch('validation_budget.time.sleep'), self.assertRaises(PermissionError):
+            wrapped.converse_stream(modelId=ROUTES['chat']['model'], inferenceConfig={'maxTokens': 1024})
+        client.converse_stream.assert_not_called()
+        self.assertEqual(budget.path.read_bytes(), before)
+        self.assertEqual(list(budget.folder.glob('*.tmp')), [])
 
     def test_budget_resume_reserves_before_sdk_and_stops_at_24(self):
         budget = Budget(self.folder/'budget', self.binding())

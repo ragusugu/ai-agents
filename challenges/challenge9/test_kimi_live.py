@@ -49,8 +49,10 @@ class KimiAcceptanceTests(unittest.TestCase):
     def test_default_and_explicit_chat_entry_points_use_kimi_and_keep_override(self):
         import desk
         from configuration import project_values
-        # Real saved public selectors; never include credentials in an assertion output.
-        configured=project_values()
+        # Exercise the shipped public template, independent of a private .env.
+        (self.folder/'.env').write_text((ROOT/'.env.example').read_text(encoding='utf-8'),encoding='utf-8')
+        with patch('configuration.ROOT',self.folder):
+            configured=project_values()
         self.assertEqual(configured.get('DESK_CHAT_ACCOUNT'),'sugan')
         self.assertEqual(configured.get('DESK_MODEL'),MODEL)
         for argv, expected in [([],MODEL),(['chat'],MODEL),(['chat','--model','explicit-user-model'],'explicit-user-model')]:
@@ -60,7 +62,8 @@ class KimiAcceptanceTests(unittest.TestCase):
                     {'contentBlockDelta':{'contentBlockIndex':0,'delta':{'text':'Local normal conversation answer.'}}},
                     {'contentBlockStop':{'contentBlockIndex':0}}, {'messageStop':{'stopReason':'end_turn'}},
                     {'metadata':{'usage':{'inputTokens':1,'outputTokens':1}}}])}
-                with patch.dict('os.environ',{'DESK_AWS_ACCOUNT':'auto','DESK_CHAT_ACCOUNT':'sugan','DESK_SUGAN_MODEL':MODEL}), \
+                with patch('configuration.ROOT',self.folder), \
+                     patch.dict('os.environ',{'DESK_AWS_ACCOUNT':'auto','DESK_CHAT_ACCOUNT':'sugan','DESK_SUGAN_MODEL':MODEL}), \
                      patch('desk.make_client',return_value=client),patch('presentation.enabled',return_value=False), \
                      patch('chat_commands.chat_reader',return_value=Mock(side_effect=['Hello, Desk.','/exit'])), \
                      redirect_stdout(io.StringIO()),redirect_stderr(io.StringIO()):
