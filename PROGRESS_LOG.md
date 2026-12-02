@@ -2,13 +2,15 @@
 
 Times and dates use Asia/Calcutta. This log supplements the canonical challenge records; detailed demos and Break It observations stay there.
 
-## Current stage — C10 acceptance passed; final publication review
+## Current stage — C10 released; stopped at user boundary
 
 **Resumed 2026-12-01 21:20:04 IST:** explicit user “start and continue”. Branch/tree rechecked: ch10 at e9993a3 with preserved local C10 changes; no commit/tag/push. Finish evidence reconciliation and final local review, then resolve actual runtime and new C10 live-test decisions. Prior211 offline passes remain evidence, not a reason to relaunch passed suites without a new concern. No C11 work.
 
-**Current snapshot verified 2026-12-02 11:17:58 IST:** ch10 remains local at e9993a3 pending the authorized branch-only commit/push. Official Docker Desktop4.101.0 installed successfully after preserved cross-volume failure; actual Linux isolation10/10 and both folder skills/configured validator7/7 passed. Final focused C10 tests33/33 in61.130s;226 distinct affected checks total with193 earlier unchanged regressions. Original Kimi8/10 and separate correction2/2 remain distinct; cumulative56 calls/USD0.19292812, zero further inference. Final delivery scan passed38 text files/27 Python compiles/no credential-pattern hits or broken local links; both skill entry points included.
+**Current snapshot verified 2026-12-02 11:23:57 IST:** C10 implementation commit `6349c41e419a08838c6ea7a0bcaae05b5d3e8481` non-force pushed to the existing origin https://github.com/ragusugu/ai-agents.git. Local HEAD, remote-tracking origin/ch10 and live refs/heads/ch10 all matched; implementation tree was clean. This final documentation-only release record follows without changing tested application code. No new tag.
 
-**Release boundary:** required Build/Done acceptance is established; optional SDK stretch deferred. Finishing Git remote/diff checks before conditional non-force ch10 publication. No new tag or C11.
+**Acceptance:**226 distinct affected offline checks (final focused33/33 in61.130s), actual Docker isolation10/10, both real folder skills/configured validator7/7, crash/resume and delayed approvals passed. Original Kimi8/10 and separate correction2/2 remain distinct;56 cumulative calls/USD0.19292812, zero additional inference today. Optional SDK stretch deferred. Original installation/PATH/live failures preserved in canonical NOTES/evidence.
+
+**Stopped:** user explicitly requested stopping after C10 release. No C11 branch, plan or execution; C11–15 deferred. No further challenge execution is authorized in this run.
 
 **C10 records:** [research/plan](challenges/challenge10/IMPLEMENTATION_PLAN.md), [main checklist/demos](challenges/challenge10/challenge10.md), [canonical Break It notes](challenges/challenge10/NOTES.md). New milestones use actual IST timestamps; earlier unknown event times use labeled capture times.
 
@@ -82,14 +84,14 @@ Resume records: [C9 plan/research](challenges/challenge9/IMPLEMENTATION_PLAN.md)
 | Challenge | Branch | State |
 | --- | --- | --- |
 | 9 | `ch09` | Required acceptance passed; implementation committed/pushed/tagged and refs verified |
-| 10 | `ch10` | Original8/10 preserved; correction2/2 passed;226 offline checks; real isolation10/10 and skills7/7 passed; publication review |
+| 10 | `ch10` | Released/remote verified at6349c41;226 checks; isolation10/10; skills7/7; stopped after C10 |
 | 11 | `ch11` | Deferred by user after C10 release; not started |
 | 12 | `ch12` | Deferred by user after C10 release; not started |
 | 13 | `ch13` | Deferred by user after C10 release; not started |
 | 14 | `ch14` | Deferred by user after C10 release; not started |
 | 15 | `ch15` | Deferred by user after C10 release; not started |
 
-Later challenges start sequentially in their coordinating chats after a verified checkpoint. A pending model-dependent acceptance gate must remain explicit.
+Later challenges are deferred by the user after C10 release. Do not create their branches or plans until explicitly resumed. A pending model-dependent acceptance gate must remain explicit.
 
 - **20:26 IST — strict retest preparation:** new strict-only runner/ledger preserves all 110 old requests and original false assertions. Allow only 60 new Kimi requests, 512 output/request, 48,000 serialized bytes/request, 350,000 reported tokens, USD 2.40 checkpoint, 1,200-second task/1,800-second overall wall and 60-second SDK timeout. Synthetic checkpoint tools only; no fallback/retries or canonical mutations. Exact complete literal final line is mandatory from step 1. Expected USD 0.32–0.50; byte reservations/checkpoints are not hard AWS billing caps and unknown usage freezes. New ledger/evidence: `challenges/challenge9/evidence/kimi-strict-20261201/`. Guard tests must pass before spending.
 
@@ -188,3 +190,6 @@ Later challenges start sequentially in their coordinating chats after a verified
 - **2026-12-02 11:19:15 IST — user release boundary confirmed:** stop after C10 release/remote verification; do not create a C11 branch or plan. All required checks passed. Final dependency check and whitespace review pass; origin push URL verified https://github.com/ragusugu/ai-agents.git. Preparing only the scoped ch10 branch commit/push with no new tag.
 
 - **2026-12-02 11:21:16 IST — staged review minor fix:** cached diff check caught an extra blank line at verifier EOF that unstaged checks did not cover for a new file. Removed only that blank line, with no semantic source change; restage/recheck before commit.38 scoped files only, generated evidence/installer/.env excluded; remote ch10 absent and ch09 matches e9993a3.
+
+
+- **2026-12-02 11:23:57 IST — C10 implementation release verified:** committed `6349c41e419a08838c6ea7a0bcaae05b5d3e8481` and non-force pushed refs/heads/ch10 to confirmed origin. Live remote branch, origin/ch10 and local HEAD matched; tree clean. No tag or C11. This final documentation-only publication record is committed/pushed afterward; tested application remains exactly the accepted implementation. User stop boundary is active after final ref/clean-tree confirmation.
