@@ -297,6 +297,8 @@ Generic repeated case-handling text can be noisy. Structure-only retrieval regre
 
 [New Kimi report](evidence/kimi-validation/report.json), [read-only verification](evidence/kimi-validation/verification.json), [shared request ledger](evidence/kimi-validation/ledger.json), [console](evidence/kimi-validation/evaluation-console.txt), [reused local report](evidence/labels-v2-local/report.json), [golden questions](golden_set.json), [corpus manifest](corpus_manifest.json).
 
+**SQLite storage (2 December 2026):** `store_ablation_table(output, report)` in [evaluate.py](evaluate.py) collects the in-memory stage summaries into `ablation_table` in the shared [src/ablation_table.sqlite3](../../src/ablation_table.sqlite3), as requested. `write_report()` refreshes this table automatically, including Windows fallback checkpoints. Rows contain configuration, recall@5, MRR@5, mean retrieval time, completed cases, attribution and source/model references; unfinished summaries retain NULL metrics. Repeated saves replace only the matching report's rows; reports from different folders share the database without overwriting one another. The database contains all seven Kimi stage summaries, with exact numeric agreement against the unchanged JSON. Local verification: `python -m unittest challenges.challenge5.test_advanced.EvaluationTests -v` passed **9/9**; repeat import kept seven rows and SQLite integrity check passed. This was a local persistence check; no benchmark or provider calls were run.
+
 ### Source-coordinate correction history
 
 Initial labels used LF-normalized character offsets while the indexed source retained CRLF. Every policy anchor was checked against raw source text; v2 corrects coordinates only. Questions, target anchor text, source files and corpus were unchanged. [Initial report](evidence/20261128T164108Z/report.json) is superseded diagnostic evidence, not an acceptance score. Source hash and exact span checks now prevent this mismatch.
@@ -653,3 +655,8 @@ Actual response:
 ```
 
 [Full capture](evidence/provider-validation/q03-answer.txt).
+
+
+## Commit review — 2 December 2026
+
+The requested SQLite storage in `src/ablation_table.sqlite3` and automatic evaluator updates are included with the pending model retry/accounting fixes. Transient provider codes are classified case-insensitively; failed attempts are counted once; visible text or tool output is never replayed after interruption; stream cleanup cannot mask the original outcome. All seven database summaries match the unchanged saved JSON exactly and SQLite integrity passes. Guarded local verification completed **204 passed, one optional cached CPU integration skipped** (C5 70, C4 37, C3 78, model retry regressions 20). [Actual test evidence](evidence/commit-review-20261202T134038Z/summary.json). No provider evaluation was run; historical live results and outstanding human-review gates remain unchanged.
