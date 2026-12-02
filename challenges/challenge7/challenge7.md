@@ -358,3 +358,9 @@ The draft promises no new delivery date.
 The separate adapter verification/fix record is linked in [NOTES.md](NOTES.md).
 
 No known blocking implementation defect remains in these measured paths. General provider-default complex-task behavior, longer tasks, production integrations and arbitrary model correctness are not certified. All generated evidence remains local/ignored; the reviewed local commit records source/tests/docs only.
+
+## Branch review — 2 December 2026
+
+Reviewed the branch tool dispatch, validation, replay and failure boundaries while carrying forward the authorized ch05 changes. The shared native stream cleanup now preserves the original error/call audit and attempt accounting when SDK close fails. Case-insensitive transient-error handling, no replay after visible text/tool output, per-attempt telemetry and automatic SQLite ablation storage are included. The seven measured summaries are in `src/ablation_table.sqlite3`; native chat remains single-attempt.
+
+Local validation: **138 tests passed** (C7 50, C6 56, shared regressions 23, evaluator persistence 9). Both provider factories were blocked in the challenge verifier; the shared model tests forbid network/AWS. No new paid calls or new live acceptance claim. [Final challenge-suite evidence](evidence/tests-20261202T130336011417Z/summary.json). This review is prepared for a local branch commit; no push is included.
