@@ -26,7 +26,7 @@ def main():
     mcp=folder/'mcp.json';atomic_write(mcp,encode(config))
     harness=ROOT/'challenges/challenge10/config/harness.example.json'
     question='Clean up the isolated synthetic test orders. Do not change real orders.'
-    base=['ask',question,'--agent','--mcp-config',str(mcp),'--harness-config',str(harness),
+    base=['ask',question,'--model','us.moonshotai.kimi-k3.1','--agent','--mcp-config',str(mcp),'--harness-config',str(harness),
         '--context-engineering','--context-threshold','6000','--agent-seconds','180']
     calls=0;results=[]
     def scripted(**request):

@@ -10,14 +10,20 @@ from support import ROOT
 from context_engineering.artifacts import atomic_write,encode
 from live_budget import MODEL,OUTPUT
 from model import DeskError
-from verify_repair import RepairLedger,ORIGINAL,main
+from verify_repair import RepairLedger,main
 
 
 class RepairTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory(dir=ROOT/'.desk');self.addCleanup(self.temp.cleanup)
         self.folder=Path(self.temp.name);self.baseline=self.folder/'original.json'
-        self.original=(ORIGINAL/'ledger.json').read_bytes();self.baseline.write_bytes(self.original)
+        # Synthetic baseline with the required 46 settled rows and aggregate cost.
+        # Never read or modify historical paid evidence to run an offline test.
+        rows=[{'sequence':i+1,'state':'settled','usage':{'inputTokens':1,'outputTokens':1}} for i in range(46)]
+        rows[0]['usage']={'inputTokens':27454,'outputTokens':955,
+                          'cacheReadInputTokens':48754,'cacheWriteInputTokens':5}
+        self.original=encode({'fixture':'synthetic offline baseline','requests':rows})
+        self.baseline.write_bytes(self.original)
         self.addCleanup(patch.stopall)
         patch('boto3.client',side_effect=AssertionError('NO PROVIDER')).start()
         patch('boto3.session.Session.client',side_effect=AssertionError('NO PROVIDER')).start()

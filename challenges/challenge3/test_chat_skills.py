@@ -82,12 +82,14 @@ class StreamTests(unittest.TestCase):
             calls.append(kwargs)
             return {"stream": next(streams)}
         client = SimpleNamespace(converse_stream=converse)
-        with patch.object(model.time, "sleep"), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            response = model.stream_model(client, MODEL, [], None, 1000, "test",
-                tool_config=skill_tools.tool_config(), tool_uses=tools)
-        self.assertEqual(response[4], 2)
-        self.assertEqual(len(tools), 1)
-        self.assertTrue(good.closed)
+        with patch.object(model.time, "sleep") as sleep, contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaisesRegex(model.DeskError, "no workflow was run.*not retried"):
+                model.stream_model(client, MODEL, [], None, 1000, "test",
+                    tool_config=skill_tools.tool_config(), tool_uses=tools)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(tools, [])
+        self.assertFalse(good.closed)  # replacement stream was never requested
+        sleep.assert_not_called()
         self.assertEqual(calls[0]["toolConfig"]["tools"][0]["toolSpec"]["name"], "structured_output")
 
 

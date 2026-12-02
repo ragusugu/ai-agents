@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import time
 import uuid
 
 from model import DeskError
@@ -41,7 +42,16 @@ def save(path, value):
         with temp.open('x', encoding='utf-8', newline='\n') as stream:
             stream.write(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False)+'\n')
             stream.flush(); os.fsync(stream.fileno())
-        temp.replace(path)
+        # Retry only publication when Windows scanners briefly lock the ledger.
+        # A failed reservation still stops before any provider invocation.
+        for attempt in range(5):
+            try:
+                temp.replace(path)
+                break
+            except PermissionError as exc:
+                if getattr(exc, 'winerror', None) not in (5, 32, 33) or attempt == 4:
+                    raise
+                time.sleep(.025 * (2 ** attempt))
     finally: temp.unlink(missing_ok=True)
 
 
