@@ -358,3 +358,30 @@ The draft promises no new delivery date.
 The separate adapter verification/fix record is linked in [NOTES.md](NOTES.md).
 
 No known blocking implementation defect remains in these measured paths. General provider-default complex-task behavior, longer tasks, production integrations and arbitrary model correctness are not certified. All generated evidence remains local/ignored; the reviewed local commit records source/tests/docs only.
+
+## Branch review — 2 December 2026
+
+Reviewed the branch tool dispatch, validation, replay and failure boundaries while carrying forward the authorized ch05 changes. The shared native stream cleanup now preserves the original error/call audit and attempt accounting when SDK close fails. Case-insensitive transient-error handling, no replay after visible text/tool output, per-attempt telemetry and automatic SQLite ablation storage are included. The seven measured summaries are in `src/ablation_table.sqlite3`; native chat remains single-attempt.
+
+Local validation: **138 tests passed** (C7 50, C6 56, shared regressions 23, evaluator persistence 9). Both provider factories were blocked in the challenge verifier; the shared model tests forbid network/AWS. No new paid calls or new live acceptance claim. [Final challenge-suite evidence](evidence/tests-20261202T130336011417Z/summary.json). This review is prepared for a local branch commit; no push is included.
+
+Follow-up from the later-branch regression: bounded Windows ledger rename retries now handle transient lock codes5/32/33 without replaying a provider request. All11 experiment/budget tests passed, including two new real-file regressions for eventual publication and permanent reservation failure with zero SDK invocations. This raises distinct validated review coverage to **140 passing tests**; previously passing unrelated suites were not repeated.
+
+## Challenge 6 propagation - 3 December 2026
+
+Merged the published Challenge 6 tool-activity change (`db4c7ca`) while retaining
+the opt-in multi-step agent path. The chat-dispatch conflict was resolved by
+keeping both ordinary business-tool chat and agent dispatch, with one presentation
+callback for either path. Registry activity is shared by the one-batch and agent
+executors: Running precedes execution; Completed/Failed follows the actual
+durable result; interrupted or unconfirmed execution cannot claim completion.
+Cached agent results are explicitly labelled Reused recorded result and do not
+emit another Running event. Native IDs remain in replay/audit, outside ordinary UI.
+
+Actual checks: **146 offline tests passed** (C6 56, C7 52, shared/activity 38),
+including four added agent-activity regressions for reuse, chat presentation,
+structured failures and interrupted/unconfirmed execution. SDK client factories
+were blocked; no paid calls, provider configuration changes or new live acceptance
+claim. [Per-suite logs and result](evidence/tool-activity-propagation-20261203/summary.json).
+The prior twelve-question C6 live run remains historical evidence; its catalog
+limit omissions and unexercised live invalid-argument rejection remain recorded.

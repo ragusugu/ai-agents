@@ -205,6 +205,7 @@ class AssistantStream:
         self.output, self.parts, self.stats, self.discard = output, [], None, False
         self.notice, self.failure_notice = notice, None
         self.incremental_text = not output.is_interactive or output.is_dumb_terminal
+        self.line_open = False
 
     def frame(self, value):
         body = Group(text(self.notice, style="#94a3b8"), Markdown(value)) if self.notice else Markdown(value)
@@ -214,8 +215,18 @@ class AssistantStream:
         self.parts.append(chunk)
         if self.incremental_text:
             self.output.print(text(chunk), end="", soft_wrap=True)
+            self.line_open = not chunk.endswith("\n")
         else:
             self.live.update(self.frame("".join(self.parts)), refresh=True)
+
+    def progress_event(self, event):
+        # A provider preamble need not end in a newline. Keep real activity on
+        # its own line; Rich prints it above the live draft in interactive mode.
+        if self.incremental_text and self.line_open:
+            self.output.print()
+            self.line_open = False
+        with use_console(self.output):
+            progress_event(event)
 
     def __enter__(self):
         if self.incremental_text:
@@ -282,6 +293,32 @@ def batch_progress():
 
 def progress_event(event):
     """Show a real phase/batch event immediately; no invented percentages."""
+    if event.get('kind') in {'tool_call', 'tool_result'} and event.get('status'):
+        names = {'get_order': 'Order lookup', 'search_catalog': 'Catalog search',
+                 'check_stock': 'Stock check', 'calculate': 'Calculator',
+                 'search_policies': 'Policy search', 'list_orders': 'Order list',
+                 'draft_email': 'Email draft', 'todo_list': 'Task list',
+                 'get_public_repository': 'GitHub repository lookup'}
+        states = {'running': 'Running', 'completed': 'Completed', 'failed': 'Failed',
+                  'interrupted': 'Interrupted', 'unconfirmed': 'Completion not confirmed',
+                  'reused': 'Reused recorded result'}
+        status = event['status']
+        tool = str(event.get('tool') or '')
+        server, separator, remote = tool.rpartition('__')
+        name = remote if separator else tool
+        label = names.get(name, name.replace('_', ' ').capitalize() or 'Unavailable tool')
+        if separator:
+            label += f" ({server.replace('_', ' ')})"
+        detail = str(event.get('error_code') or '').replace('_', ' ')
+        message = f"Tool · {label} · {states.get(status, 'Unknown state')}"
+        if status == 'failed' and detail:
+            message += f" ({detail})"
+        style = '#92d5ac' if status == 'completed' else '#8fd4de' if status == 'running' else '#e8be83'
+        if enabled():
+            console().print(text(message, style=style))
+        else:
+            print(message, flush=True)
+        return
     message = event.get("message")
     if not message:
         return

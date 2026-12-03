@@ -37,3 +37,6 @@ destination/
 
 # Local-only draft envelopes
 /outbox/
+
+# Local challenge files
+/challenges/
