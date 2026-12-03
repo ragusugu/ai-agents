@@ -311,3 +311,12 @@ Model SDK factories were blocked; local MCP traffic remained local. No paid
 requests, provider/account changes, new live acceptance claim or completion-tag
 movement. The separate C7 three-dependent-round live capture is recorded in its
 canonical document and applies to the pushed C7 code, not this C9 integration.
+
+Recorder compatibility follow-up: the C10 guarded trial exposed an existing
+message-only callback contract. Tool lifecycle events now retain a readable
+`message` alongside structured status/identity fields, including recorded-result
+reuse. This prevents C9's existing validation recorders from stopping on tool
+events; no model request or result semantics changed. **39 focused offline checks
+passed** (38 shared/activity and the stateful context lifecycle test), overlapping
+the broader 233-test result above. [Compatibility evidence](evidence/tool-activity-propagation-20261203/compat-summary.json).
+No paid calls or source-data/settings changes accompanied this correction.
