@@ -298,7 +298,7 @@ def tool_label(name):
              'draft_email': 'Email draft', 'todo_list': 'Task list',
              'get_public_repository': 'GitHub repository lookup',
              'structured_output': 'Structured output', 'ingest_policies': 'Policy ingest',
-             'answer_documents': 'Document answer'}
+             'answer_documents': 'Document answer', 'refund_workflow': 'Refund workflow'}
     server, separator, remote = str(name or '').rpartition('__')
     value = remote if separator else str(name or '')
     label = names.get(value, value.replace('_', ' ').capitalize() or 'Unavailable tool')

@@ -46,6 +46,8 @@ def execute_with_progress(registry, call, progress=None):
         native = result['toolResult']
         payload = native['content'][0]['json']
         status = 'completed' if native['status'] == 'success' else 'failed'
+        if payload.get('data', {}).get('workflow_status') == 'waiting_approval':
+            status = 'waiting_approval'
         if getattr(registry, 'last_execution_reused', False):
             status = 'reused'
         progress(activity_event(call, 'tool_result', status,

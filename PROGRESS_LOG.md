@@ -85,11 +85,11 @@ Resume records: [C9 plan/research](challenges/challenge9/IMPLEMENTATION_PLAN.md)
 | --- | --- | --- |
 | 9 | `ch09` | Required acceptance passed; implementation committed/pushed/tagged and refs verified |
 | 10 | `ch10` | Released/remote verified at6349c41;226 checks; isolation10/10; skills7/7; stopped after C10 |
-| 11 | `ch11` | Deferred by user after C10 release; not started |
-| 12 | `ch12` | Deferred by user after C10 release; not started |
-| 13 | `ch13` | Deferred by user after C10 release; not started |
-| 14 | `ch14` | Deferred by user after C10 release; not started |
-| 15 | `ch15` | Deferred by user after C10 release; not started |
+| 11 | `ch11` | Required checks passed; final publication review |
+| 12 | `ch12` | Queued after verified C11 publication |
+| 13 | `ch13` | Queued after verified C12 publication |
+| 14 | `ch14` | Queued after verified C13 publication |
+| 15 | `ch15` | Queued after verified C14 publication |
 
 Later challenges are deferred by the user after C10 release. Do not create their branches or plans until explicitly resumed. A pending model-dependent acceptance gate must remain explicit.
 
@@ -232,3 +232,21 @@ accepted one synthetic local draft. The initial targeted citation/receipt
 failure is recorded in the canonical C10 notebook; final evidence is linked
 from the main challenge document. No paid-provider or new Docker acceptance run.
 Completing the user-authorized local merge commit; publication was not requested.
+
+## Challenge 11 — resumed 3 December 2026
+
+User explicitly resumed remaining challenges in sequence, requiring each branch and clean implementation plan before code. Verified clean local/origin `ch10` at `ea60a0e2a9d4dfc9e5ecb559fc542943c09cf847`, no remote ch11, then created `ch11` from ch10. Read actual supplied PDF page14; SHA256 matches repository reference. Plan/checklist/NOTES now saved before application edits. LangGraph persistent SQLite graph selected; no C11 inference or implementation yet. Historical C10 stop boundary is superseded by this new user request. C12–15 remain unstarted until predecessor acceptance/publication.
+
+C11 implementation checkpoint: pinned engine imports and dependency compatibility passed. Actual LangGraph file-checkpoint spike paused durably, then a later local edit from600.00 to450.25 resumed to one mock refund and one local unsent notification. Core implementation/CLI and19 focused regression cases are running; no live inference or completion claim yet. Canonical POL-010 conflict preserved (all canonical refunds human-approved; auto route only isolated synthetic policy).
+
+- C11 first focused run:18/19 passed in39.576s. The retry/audit test found approval suspension was incorrectly labelled as a failed node (GraphInterrupt). Corrected the event wrapper to record `suspended`; no refund/receipt failure occurred. Original result preserved here and in C11 NOTES. Shared CLI/chat regressions are running; kill/restart demo follows.
+
+- User clarified that every remaining capability must be available in ordinary Desk conversation. Added C11 native `refund_workflow` routing (no ninth slash command): start/status/resume/timeline plus decisions bound to the current human utterance and actual pending request. Original prompt cannot self-authorize. Completing fresh conversation tests after this new scope; prior unchanged C6–C10 suites are not needlessly repeated.
+
+- Conversation integration check found2/3 passed; actual multi-turn Desk test exposed that its per-turn copied context dropped the pending-refund binding. Fixed by sharing a dedicated mutable workflow_state across accepted turns and clearing it on reset/load (loaded chats explicitly rebind via status). No unapproved effect occurred. Targeted conversation recheck follows. All unchanged historical suites completed successfully: C10 33, C9 52, C8 18, C7 52, C6 56, C3 completion7/skills13.
+
+- User explicitly approved C11 synthetic seed order/catalog/policy egress to configured Bedrock Kimi (sugan/us-east-1), after automatic review initially blocked it; no provider call occurred before approval. The fresh16-request/USD1.80 C11 case is now running. User subsequently directed Kimi for all remaining live validation and authorized up toUSD100 total new spending for the remaining challenges, including similar test payload/destination requests without repeated confirmation. Keep per-case caps and a cumulative actual-usage record; never treat this as authority to send email or issue real payments.
+
+- Real Kimi first C11 observation failed safely after3 settled requests (USD0.0318648): policy judgement conflated 'not auto-approved' with 'ineligible', routing the eligible human-review case to rejection. No effects occurred; original state/ledger and original fixture are preserved in evidence/kimi-20261203T064845Z. Clarified the schema semantics (intrinsic eligibility independent of approval), supplied explicit requested amount/currency, and clarified the synthetic policy. This does not override model judgement or weaken canonical approval. Fresh targeted correction plus still-unrun audit uses a new finite case under the user'sUSD100 authorization; no old slots/ledger reused. Store token accounting also now includes cache input charges.
+
+- C11 real Kimi correction passed: actual classification/policy/fraud, durable human wait, explicit local amount edit450.25, matching mock refund/local unsent notification and critique. Required500-order Break It then exposed the intended limit: batch1 completed (50orders,1pricing finding); batch2 hit max_tokens and was rejected, so no fake full-audit result.100orders supplied/50fully accepted; order300 not reached. Original truncated response remains in evidence. No further C11 rerun is needed to turn a Break It failure into a pass. Preparing notebook/main evidence reconciliation and scoped commit/push.

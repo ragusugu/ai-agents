@@ -453,6 +453,7 @@ def handle_command(line, state):
             _chat_notice("I'm ready. Tell me what you need, or use /reset for a fresh conversation.")
     elif cmd == "/reset":
         state.pop("ingest_source_pending", None)
+        state.setdefault("workflow_state", {}).clear()
         state["messages"].clear()
         state["total_in"] = state["total_out"] = 0
         _chat_notice("I've started a fresh conversation.", "[history cleared; the next message starts a fresh conversation]")
@@ -476,6 +477,7 @@ def handle_command(line, state):
             else:
                 print(f"desk: {err}", file=sys.stderr)
             return True
+        state.setdefault("workflow_state", {}).clear()
         state["messages"][:] = data["messages"]
         state["total_in"] = data.get("total_in", 0)
         state["total_out"] = data.get("total_out", 0)
@@ -646,6 +648,7 @@ def _cmd_chat_session(args):
                             ui.progress_event(event)
                     started = time.perf_counter()
                     from agent_loop.engine import partial_text
+                    state.setdefault('workflow_state', {})
                     args._conversation_context = dict(state, messages=deepcopy(messages[:-1]))
                     try:
                         result = _agent_run(user_input, args, client=client, model=model,
@@ -735,9 +738,13 @@ def _execute_chat_workflow(tool, user_input, state):
             return dict(usage={key: turn.usage.get(key, 0)-before_usage.get(key, 0) for key in turn.usage},
                         provider_requests=turn.attempts-before_attempts,
                         usage_incomplete=turn.usage_incomplete, requests=list(requests),
-                        model=get_model() if turn.attempts > before_attempts else None) if turn is not None else {}
+                        model=get_model(purpose='chat' if tool.get('name')=='refund_workflow' else 'task') if turn.attempts > before_attempts else None) if turn is not None else {}
         try:
-            if tool.get('name') in WORKFLOWS:
+            if tool.get('name') == 'refund_workflow':
+                from durable_workflows.conversation import dispatch as refund_dispatch
+                result = refund_dispatch(tool, user_input, state)
+                ui.message(result['text'], title='Desk · Refund workflow')
+            elif tool.get('name') in WORKFLOWS:
                 result = dispatch(tool, user_input, state, sys.modules[__name__])
             else:
                 argv = workflow_argv(tool)
@@ -1123,6 +1130,8 @@ def build_parser():
     """The CLI and chat suggestions share this command/option definition."""
     parser = argparse.ArgumentParser(prog="desk", description="Desk: Meridian Supply Co. assistant")
     sub = parser.add_subparsers(dest="command")
+    from durable_workflows.cli import add_parser as add_refund_parser
+    add_refund_parser(sub)
     approval = sub.add_parser('harness-approve',help='record a local C10 approval decision without a model call')
     approval.add_argument('session')
     approval.add_argument('request')
@@ -1230,7 +1239,7 @@ def _dispatch_cli(argv=None, *, raise_errors=False):
     if not getattr(args, "func", None):
         parser.print_help()
         return 0, None
-    if args.command in {"chat", "ingest", "rebuild-output", "harness-approve"}:
+    if args.command in {"chat", "ingest", "rebuild-output", "harness-approve", "refund"}:
         # Ingest/recovery are local. Chat resolves its model itself and keeps
         # save/load/reset/ingest provider clients lazy.
         details = nullcontext()

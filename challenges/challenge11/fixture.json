@@ -1,0 +1,19 @@
+{
+  "kind": "isolated_synthetic_C11_fixture",
+  "orders": [
+    {
+      "order_id": "MS-91001",
+      "customer": "C11 Synthetic Customer",
+      "status": "Delivered",
+      "total": "12000.00",
+      "currency": "INR"
+    }
+  ],
+  "passages": [
+    {
+      "id": "C11-SYNTHETIC-POLICY",
+      "source": "isolated-test-policy.md",
+      "text": "SYNTHETIC AUTO BELOW 500.00: Delivered synthetic orders are eligible for a mock refund up to their remaining paid balance. Eligible mock refunds below500.00 can be auto-approved. Eligible amounts500.00 or above require a trusted local human decision; the threshold changes approval routing, not intrinsic eligibility. This synthetic test policy never applies to canonical orders."
+    }
+  ]
+}
