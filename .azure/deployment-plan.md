@@ -14,7 +14,7 @@ Read the supplied challenge PDF, page 18. Deliver streaming SSE chat, durable ba
 
 ## Azure context
 
-Signed-in subscription reported Enabled: agentic ai apps demo 2 (`c13edc96-9b36-40ad-b0f3-6111336ca4bd`). Target group and its existing region/resources pending scoped verification. No infrastructure mutation performed.
+Signed-in subscription reported Enabled: agentic ai apps demo 2 (`c13edc96-9b36-40ad-b0f3-6111336ca4bd`). Scoped CLI verification found the exact target group in East US, provisioning state Succeeded, with no existing resources. No infrastructure mutation performed.
 
 ## Architecture
 
@@ -37,7 +37,7 @@ Pending detailed design. No destructive migration, existing-resource replacement
 
 ## Required resource names
 
-Every Desk resource created or used must have a name beginning **sugan**; the exact resource group remains **suganeshwaran-hack26**. Examples: `sugan-desk-api`, `sugan-desk-worker`, `sugan-desk-gateway`, `sugan-desk-mcp`, `sugandeskregistry`, `sugan-desk-postgres`, `sugan-desk-vault`, `sugan-desk-monitor`. Adapt punctuation/length to each Azure service while preserving the lowercase prefix. Existing resources without that prefix are excluded from reuse and remain untouched. Azure-required fixed child names or GUID resource names are not silently exempt: avoid them or mark the design blocked pending an explicit approved exception. Check managed infrastructure/resource-group behavior before service selection; no service may cause project resources in another resource group.
+Every Desk resource created or used must have a name beginning **sugan**; the exact resource group remains **suganeshwaran-hack26**. Examples: `sugan-desk-api`, `sugan-desk-worker`, `sugan-desk-gateway`, `sugan-desk-mcp`, `sugandeskregistry`, `sugan-desk-postgres`, `sugan-desk-vault`, `sugan-desk-monitor`. Adapt punctuation/length to each Azure service while preserving the lowercase prefix. Existing resources without that prefix are excluded from reuse and remain untouched. The user explicitly approved exceptions only for Azure-mandated GUID and fixed child identifiers. All user-controlled service/resource names must still start with sugan. This is not an exception to the resource-group boundary; no additional or platform-managed project resource group may be used. Check managed infrastructure/resource-group behavior before service selection; no service may cause project resources in another resource group.
 
 ## Full Challenge 15 coverage matrix
 
@@ -77,3 +77,11 @@ Every Desk resource created or used must have a name beginning **sugan**; the ex
 5. Validate locally and with azure-validate. Deploy only through azure-deploy, only to the exact allowed group, after verifying the proposed resource set and names. Capture real cloud evidence before declaring C15 complete.
 
 Azure service selection, concrete SKU prices, regional availability and deploy approval remain open planning gates. This matrix covers every supplied Build, Done When and optional Stretch item without claiming implementation or deployment.
+
+
+## Confirmed planning decisions
+
+- C14 tested implementation/tag7bf63817ccc9df5791b380771d08168dcc05fc3e is published and remote CI47085270762passed. C15 remains plan-only on ch14.
+- Scoped Azure CLI verified subscription c13edc96-9b36-40ad-b0f3-6111336ca4bd, exact group suganeshwaran-hack26, East US, Succeeded, empty inventory. No other group is a deployment target.
+- The user explicitly allowed only Azure-mandated naming exceptions for GUID/fixed identifiers. Controlled names retain the sugan prefix; all resources stay in the exact group.
+- Monthly Azure infrastructure budget is awaiting the user's answer, separate from the USD100 Kimi test allowance. No SKU spending or provisioning is approved by this plan-only stage.

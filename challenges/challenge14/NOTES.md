@@ -34,3 +34,8 @@ Actual load:50distinct simulated local principals,50/50accepted,p50=6.515s,p95=8
 Final tests:13security/integration,17ordinary-chat,25refund/workflow,14shared tracing/evidence; actual nested chat eval passed. Configured validator passed. Final guarded scripted150/150with999real OTLP spans; scripted security gate35forced vulnerable-sink successes before/zero after, no provider claims. Actual Kimi Desk status demo reads existing evidence once and saves one turn. Three changed-writer factual checks passed Kimi. Dependency consistency/compilation/diff checks passed; remote CI is checked after publication.
 
 Final C14cost213SDKrequests/USD1.92153522reported plusUSD0.2783385held for4known quota denials. C11–14cumulativeUSD11.41526364reported plusUSD1.1227315held. No unknown outcome silently discarded; no denied call claimed billed zero. Local evidence roots: native-20261203T091115Z, benign-20261203T091824Z, break-it-20261203T094750Z, final-live-20261203T095649Z. Earlier failed reports remain alongside corrections. Nightly second-model generation deferred, Kimi-only maintained.
+
+
+## Published completion
+
+Remote branch and completion tag verified at tested implementation `7bf63817ccc9df5791b380771d08168dcc05fc3e`. [GitHub Actions run47085270762](https://github.com/ragusugu/ai-agents/actions/runs/47085270762) completed successfully. C14is complete; subsequent documentation-only checkpoints preserve that implementation tag and do not repeat paid tests. C15remains planning only until its Azure plan is settled.

@@ -88,8 +88,8 @@ Resume records: [C9 plan/research](challenges/challenge9/IMPLEMENTATION_PLAN.md)
 | 11 | `ch11` | Completed; branch/tag remote-verified at dc30102 |
 | 12 | `ch12` | Complete; branch/tag remote-verified at fb0bca1 |
 | 13 | `ch13` | Complete, pushed/tagged 4f6a105; remote CI passed |
-| 14 | `ch14` | Queued after verified C13 publication |
-| 15 | `ch15` | Queued after verified C14 publication |
+| 14 | `ch14` | Complete: implementation/tag 7bf6381 pushed; remote CI passed |
+| 15 | `ch15` | Azure planning only on ch14; RG suganeshwaran-hack26, all resource names begin sugan |
 
 Later challenges are deferred by the user after C10 release. Do not create their branches or plans until explicitly resumed. A pending model-dependent acceptance gate must remain explicit.
 
@@ -308,3 +308,7 @@ C13 branch and completion tag remotely match4f6a105922eb50acd359b8d9ec03d17201d2
 - User clarified C15 is Azure planning only for now and the plan should stay on ch14 for later migration. Canonical draft moved to .azure/deployment-plan.md with a linked challenges/challenge15/IMPLEMENTATION_PLAN.md. Azure scope is strictly suganeshwaran-hack26; no C15 code or cloud resource mutation. Priority remains finishing/publishing C14.
 
 - C14 final required checks passed:17ordinary-chat,25refund/workflow,13security/integration,14tracing/evidence; configured validator, dependencies, compilation and whitespace clean. Guarded offline150/150with999OTLPspans; actual Kimi native0/35before/0/35after(one targeted quota recovery, original retained); changed benign29/30, carried-baseline combined145/150vs143/150. Actual Kimi Desk status demo read archived results without replaying attacks, saved one turn;3changed-writer factual judges passed. Break It50/50simulated local users, p50=6.515s,p95=8.633s,actual scaled HTTP timeout and explicit cost-attribution/deployed-rollback gaps recorded for C15. C14cost213requests/USD1.92153522reported plusUSD0.2783385held; cumulativeUSD11.41526364reported plusUSD1.1227315held. Final records reconciled; committing/pushing tested ch14 branch/tag, then verifying remote CI. C15 remains Azure planning only on ch14, no implementation/deployment.
+
+- C14 publication verified: tested implementation7bf63817ccc9df5791b380771d08168dcc05fc3e is on remote ch14 and annotated completion tagch14. GitHub Actions47085270762completed SUCCESS, including fresh dependency install, guarded150trial benign gate,13security/integration checks and forced native security gate. Working tree was clean after publication. C14complete. C15is now the next objective, but plan-only on ch14 per user instruction; exact Azure resource group suganeshwaran-hack26 and resource-name prefix sugan are mandatory. No Azure resources created/changed.
+
+- C15 planning evidence: exact allowed group suganeshwaran-hack26 exists in East US with empty inventory; scoped read only. User explicitly approved Azure-mandated GUID/fixed-identifier naming exceptions; every controlled name still starts sugan and the group boundary has no exception. Monthly Azure infrastructure budget question remains pending. No C15 code/resource mutation.

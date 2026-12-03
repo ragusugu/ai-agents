@@ -4,7 +4,7 @@
 
 ## Stage status
 
-Required local and Kimi acceptance passed. Release: `ch14` branch and completion tag. Publication/remote CI are verified separately at delivery. C15 remains planning only, on this branch at the user's request; no C15 code or Azure resource mutation.
+Complete. Tested implementation `7bf63817ccc9df5791b380771d08168dcc05fc3e` is published on remote `ch14` and its completion tag. [Remote GitHub Actions](https://github.com/ragusugu/ai-agents/actions/runs/47085270762) passed, including both evaluation gates and the security integration suite. C15 remains planning only, on this branch at the user's request; no C15 code or Azure resource mutation.
 
 ## Build
 
