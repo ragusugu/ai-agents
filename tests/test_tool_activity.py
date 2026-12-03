@@ -20,7 +20,7 @@ class ToolActivityTests(Offline):
     chat = fixtures.NaturalChatTests.chat
 
     def test_discount_chat_shows_real_calculator_and_keeps_memory_clean(self):
-        _, registry, saved, output, errors = self.chat(
+        client, registry, saved, output, errors = self.chat(
             ['What is a 12% discount on 340 units at 1875?'],
             [events(call('calculate', {'expression': '340*1875*(1-12/100)'}),
                     text='I will calculate that.'),
@@ -31,7 +31,7 @@ class ToolActivityTests(Offline):
         self.assertLess(output.index('Running'), output.index('Completed'))
         self.assertLess(output.index('Completed'), output.index('Calculator total:'))
         self.assertNotIn('call-1', output)
-        self.assertEqual(registry.records[1]['result']['data']['result'], '561000.00')
+        self.assertEqual(client.converse_stream.call_args_list[1].kwargs['messages'][-1]['content'][0]['toolResult']['content'][0]['json']['data']['result'], '561000.00')
         self.assertEqual(saved['messages'][-1]['content'], [{'text': 'Calculator total: 561000.00.'}])
         self.assertNotIn('Tool ·', json.dumps(saved, ensure_ascii=False))
         self.assertFalse(errors)
@@ -40,7 +40,7 @@ class ToolActivityTests(Offline):
         client, registry, saved, output, errors = self.chat(
             ['Hello'], [events(text='Hello!')])
         self.assertNotIn('Tool ·', output)
-        self.assertFalse(registry.records)
+        self.assertFalse(any(row['event'] == 'requested' for row in registry.records))
         self.assertEqual(client.converse_stream.call_count, 1)
         self.assertEqual(len(saved['messages']), 2)
         self.assertFalse(errors)
@@ -167,7 +167,7 @@ class ToolActivityTests(Offline):
                 inputs = iter(['What is 2+2?', '/exit'])
                 with ui.use_console(console), patch('chat_commands.chat_reader', return_value=lambda _: next(inputs)), \
                      patch.object(desk, 'make_client', return_value=client), \
-                     patch('tool_calling.registry.Registry', return_value=self.registry()), \
+                     patch('agent_loop.tools.AgentRegistry', return_value=fixtures.AgentRegistry(backends=fixtures.AgentBackends(), log_path=self.folder/'rich.jsonl')), \
                      contextlib.redirect_stdout(io.StringIO()):
                     desk.cmd_chat(desk.build_parser().parse_args(['chat', '--model', 'offline']))
                 rendered = console.export_text()

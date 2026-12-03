@@ -190,7 +190,7 @@ class ChatSkillTests(OfflineFixture, unittest.TestCase):
         with patch.object(desk, "make_client", return_value=client), \
              patch.object(chat_commands, "chat_reader", return_value=lambda _: next(inputs)), \
              contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):
-            desk.cmd_chat(SimpleNamespace(model=MODEL, temperature=None))
+            desk.cmd_chat(desk.build_parser().parse_args(["chat", "--model", MODEL]))
         self.assertEqual(len(calls), 2)
         history = calls[1]["messages"]
         self.assertEqual([m["role"] for m in history], ["user", "assistant", "user"])
@@ -239,7 +239,7 @@ class ChatSkillTests(OfflineFixture, unittest.TestCase):
         with patch.object(desk, "make_client", return_value=client), \
              patch.object(chat_commands, "chat_reader", return_value=lambda _: next(inputs)), \
              patch.object(desk, "_run_chat_skill") as run, contextlib.redirect_stdout(io.StringIO()):
-            desk.cmd_chat(SimpleNamespace(model=MODEL, temperature=None))
+            desk.cmd_chat(desk.build_parser().parse_args(["chat", "--model", MODEL]))
         run.assert_not_called()
 
 
