@@ -71,3 +71,8 @@ Native equivalent (explicit isolated offline fixture):
 ```
 
 Default native runs use Kimi and canonical read-only order/C5 policy sources. Runtime checkpoints, local notifications and evidence stay ignored; versioned fixture is explicitly synthetic.
+
+
+### Source-period correction discovered in C12
+
+Actual source dates are2025-07-01through2026-06-30(500orders), not one2025-Q3 quarter. C11 audit prompts incorrectly labelled the entire sourceQ3; preserve those original observations, but withdraw that quarter attribution. Pricing IDs/values and partial coverage remain observed; no current-quarter/policy correctness is inferred. C12 uses explicit `period=seed` for all500historical orders and exact date filters for real quarter requests (2025-Q3 contains127orders). No seed data changed.

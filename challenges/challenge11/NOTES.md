@@ -33,3 +33,8 @@ Corpus scope was explicitly anchored to all500 historical synthetic2025-Q3 seed 
 Learning: a fixed durable business workflow does not solve a broad audit's output/context/coverage problem. Policy recall also needs facts and labels absent from this seed (shipping/return/approval/payment evidence); a missing fact cannot become a policy violation. Bounded model output must fail visibly before partial JSON becomes an accepted finding.
 
 Across initial and corrected C11 cases:10settled Kimi requests,38037reported tokens including cache input,USD0.29169316. Corrected workflow itself passed; this audit remains a failed partial experiment. No real refund or email.
+
+
+### Source-period correction discovered in C12
+
+Actual source dates are2025-07-01through2026-06-30(500orders), not one2025-Q3 quarter. C11 audit prompts incorrectly labelled the entire sourceQ3; preserve those original observations, but withdraw that quarter attribution. Pricing IDs/values and partial coverage remain observed; no current-quarter/policy correctness is inferred. C12 uses explicit `period=seed` for all500historical orders and exact date filters for real quarter requests (2025-Q3 contains127orders). No seed data changed.

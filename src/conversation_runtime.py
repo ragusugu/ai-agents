@@ -11,9 +11,10 @@ from model import DeskError
 from skill_tools import IngestInput, StructuredOutputInput, tool_config
 from advanced_rag.conversation import EmptyInput
 from durable_workflows.conversation import RefundInput, tool_spec as refund_spec
+from multi_agent.conversation import AuditInput, tool_spec as audit_spec
 
 WORKFLOWS = {'structured_output': StructuredOutputInput,
-             'ingest_policies': IngestInput, 'answer_documents': EmptyInput, 'refund_workflow': RefundInput}
+             'ingest_policies': IngestInput, 'answer_documents': EmptyInput, 'refund_workflow': RefundInput, 'audit_orders': AuditInput}
 PROMPT = """
 This is one ongoing Desk conversation. Use its successful history for follow-ups.
 The supplied business tools can form dependent rounds, including a requested local
@@ -21,6 +22,7 @@ email draft; never send email or invent an executed effect. Draft only when aske
 The supplied structured_output, ingest_policies and answer_documents capabilities
 run the existing host workflows directly. Select exactly one workflow on its own,
 before other tools in this turn; do not mix it with business tools or repeat it.
+The audit_orders capability runs read-only specialist audits for an explicit available quarter. Current last quarter is not the historical seed spanningJuly2025-June2026; clarify scope. Status returns an existing report without repeating inference.
 The refund_workflow capability executes the code-owned durable mock refund process. Use it for refund requests, status/timeline, and explicit current human decisions; never approve on the human's behalf. Ask for missing exact inputs.
 Use answer_documents for policy/document questions and implicit policy follow-ups.
 Use business tools for order facts, catalog/stock and arithmetic; mixed business
@@ -50,7 +52,7 @@ class ConversationRegistry:
         names = {tool['toolSpec']['name'] for tool in configuration['tools']}
         if names & WORKFLOWS.keys():
             raise DeskError('Conversation workflow capability name collision.')
-        self._configuration = {'tools': configuration['tools'] + tool_config()['tools'] + [refund_spec()]}
+        self._configuration = {'tools': configuration['tools'] + tool_config()['tools'] + [refund_spec(), audit_spec()]}
         from agent_loop.engine import PROMPT as AGENT_PROMPT
         self.system_prompt = getattr(original, 'system_prompt', AGENT_PROMPT) + PROMPT
 

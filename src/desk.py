@@ -738,9 +738,13 @@ def _execute_chat_workflow(tool, user_input, state):
             return dict(usage={key: turn.usage.get(key, 0)-before_usage.get(key, 0) for key in turn.usage},
                         provider_requests=turn.attempts-before_attempts,
                         usage_incomplete=turn.usage_incomplete, requests=list(requests),
-                        model=get_model(purpose='chat' if tool.get('name')=='refund_workflow' else 'task') if turn.attempts > before_attempts else None) if turn is not None else {}
+                        model=get_model(purpose='chat' if tool.get('name') in {'refund_workflow','audit_orders'} else 'task') if turn.attempts > before_attempts else None) if turn is not None else {}
         try:
-            if tool.get('name') == 'refund_workflow':
+            if tool.get('name') == 'audit_orders':
+                from multi_agent.conversation import dispatch as audit_dispatch
+                result = audit_dispatch(tool, user_input, state, progress=ui.progress_event)
+                ui.message(result['text'], title='Desk · Order audit')
+            elif tool.get('name') == 'refund_workflow':
                 from durable_workflows.conversation import dispatch as refund_dispatch
                 result = refund_dispatch(tool, user_input, state)
                 ui.message(result['text'], title='Desk · Refund workflow')
@@ -1132,6 +1136,8 @@ def build_parser():
     sub = parser.add_subparsers(dest="command")
     from durable_workflows.cli import add_parser as add_refund_parser
     add_refund_parser(sub)
+    from multi_agent.conversation import add_parser as add_audit_parser
+    add_audit_parser(sub)
     approval = sub.add_parser('harness-approve',help='record a local C10 approval decision without a model call')
     approval.add_argument('session')
     approval.add_argument('request')
@@ -1239,7 +1245,7 @@ def _dispatch_cli(argv=None, *, raise_errors=False):
     if not getattr(args, "func", None):
         parser.print_help()
         return 0, None
-    if args.command in {"chat", "ingest", "rebuild-output", "harness-approve", "refund"}:
+    if args.command in {"chat", "ingest", "rebuild-output", "harness-approve", "refund", "audit"}:
         # Ingest/recovery are local. Chat resolves its model itself and keeps
         # save/load/reset/ingest provider clients lazy.
         details = nullcontext()
