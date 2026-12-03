@@ -11,6 +11,7 @@ from model import DeskError, stream_tool_turn
 from telemetry import combine_usage
 from tool_calling.backends import ToolError
 from tool_calling.round_trip import checked_calls, validate_product_assertions
+from tool_calling.activity import execute_with_progress
 from .limits import Limits, price_charge, usage_charge
 from .tools import AgentBackends, AgentRegistry, tool_config
 
@@ -191,13 +192,13 @@ def run(question, *, client, model, limits, registry=None, history=None,
                 key = canonical(call)
                 repeats[key] = repeats.get(key, 0)+1
                 if repeats[key] > limits.repeat_limit: raise StopRun('repeated_tool_arguments')
-                if progress: progress({'kind': 'tool_call', 'message': f"Step {steps}: {call['name']} ({call['toolUseId']})…"})
                 if key in cache:
                     result = deepcopy(cache[key]); result['toolResult']['toolUseId'] = call['toolUseId']
                     registry.record({'event': 'reused_result', 'step': steps, 'call_id': call['toolUseId'], 'tool': call['name'],
                                      'repeat': repeats[key], 'message': 'Same snapshot/content; backend not executed again.'})
+                    if progress: progress({'kind': 'tool_result', 'tool': call['name'], 'call_id': call['toolUseId'], 'status': 'reused'})
                 else:
-                    result = registry.execute(call)
+                    result = execute_with_progress(registry, call, progress)
                     cache[key] = deepcopy(result)
                 data = result['toolResult']['content'][0]['json']
                 if call['name'] == 'search_policies' and data['ok']:

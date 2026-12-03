@@ -8,6 +8,7 @@ from telemetry import combine_usage
 from .contracts import tool_config
 from .registry import Registry
 from .backends import calculate, ToolError
+from .activity import execute_with_progress
 
 PROMPT = """You are Desk, Meridian Supply Co.'s business-tool assistant.
 Use the supplied tools for database facts, catalog/stock facts, arithmetic and policy evidence; never invent them.
@@ -109,8 +110,7 @@ def run(question, *, client, model, registry=None, history=None, max_tokens=1024
     if calls:
         results = []
         for call in calls:
-            if progress: progress({'kind': 'tool_call', 'message': f"Running {call['name']} ({call['toolUseId']})…"})
-            results.append(registry.execute(call))
+            results.append(execute_with_progress(registry, call, progress))
         messages = [*messages, first['message'], {'role': 'user', 'content': results}]
         final = request(messages, on_text, stage='synthesis')
         usage = combine_usage(usage, final['usage'])
