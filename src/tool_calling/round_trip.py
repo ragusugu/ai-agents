@@ -109,8 +109,22 @@ def run(question, *, client, model, registry=None, history=None, max_tokens=1024
     if calls:
         results = []
         for call in calls:
-            if progress: progress({'kind': 'tool_call', 'message': f"Running {call['name']} ({call['toolUseId']})…"})
-            results.append(registry.execute(call))
+            activity = {'tool': call['name'], 'call_id': call['toolUseId']}
+            if progress: progress({'kind': 'tool_call', **activity, 'status': 'running'})
+            try:
+                result = registry.execute(call)
+            except (DeskError, KeyboardInterrupt) as exc:
+                # No durable result returned. Never imply successful completion.
+                status = 'interrupted' if isinstance(exc, KeyboardInterrupt) else 'unconfirmed'
+                if progress: progress({'kind': 'tool_result', **activity, 'status': status})
+                raise
+            results.append(result)
+            native = result['toolResult']
+            payload = native['content'][0]['json']
+            if progress:
+                progress({'kind': 'tool_result', **activity,
+                          'status': 'completed' if native['status'] == 'success' else 'failed',
+                          'error_code': payload.get('error', {}).get('code')})
         messages = [*messages, first['message'], {'role': 'user', 'content': results}]
         final = request(messages, on_text, stage='synthesis')
         usage = combine_usage(usage, final['usage'])

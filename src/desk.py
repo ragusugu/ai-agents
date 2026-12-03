@@ -469,15 +469,27 @@ def cmd_chat(args):
             tool_uses = []
             registry = None
             received = False
+            line_open = False
             try:
                 if client is None:
                     client = make_client(single_attempt=True, purpose="chat")
                 with ui.assistant_stream(notice='Conversation draft · tool results and citations checked before saving.') as display:
                     def emit(value):
-                        nonlocal received
+                        nonlocal received, line_open
                         received = True
                         if display is not None: display.write(value)
-                        else: print(value, end='', flush=True)
+                        else:
+                            print(value, end='', flush=True)
+                            if value: line_open = not value.endswith('\n')
+                    def activity(event):
+                        nonlocal line_open
+                        if display is not None:
+                            display.progress_event(event)
+                        else:
+                            if line_open:
+                                print()
+                                line_open = False
+                            ui.progress_event(event)
                     started = time.perf_counter()
                     first = stream_tool_turn(client, model, deepcopy(messages), max_tokens, system_prompt,
                         tool_config=configuration, temperature=args.temperature, on_text=emit)
@@ -491,7 +503,7 @@ def cmd_chat(args):
                             registry=registry, history=messages[:-1], selection=first,
                             configuration=configuration, system_prompt=system_prompt,
                             max_tokens=max_tokens, temperature=args.temperature,
-                            on_text=emit, progress=ui.progress_event)
+                            on_text=emit, progress=activity)
                         text, usage = result['text'], result['usage']
                         attempts, stop = result['provider_requests'], 'end_turn'
                         tool_uses = []  # Completed business requests never enter the skill dispatcher.
