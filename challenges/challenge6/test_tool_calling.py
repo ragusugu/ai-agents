@@ -414,7 +414,7 @@ class NaturalChatTests(Offline):
         self.assertEqual(saved['messages'][0]['content'][0]['text'],'Use the order tool to find MS-10422 status')
         self.assertEqual(client.converse_stream.call_count,2)
         self.assertTrue(all(c.kwargs['modelId']=='offline-sonnet' for c in client.converse_stream.call_args_list))
-        self.assertEqual(len(client.converse_stream.call_args_list[0].kwargs['toolConfig']['tools']),10)
+        self.assertEqual(len(client.converse_stream.call_args_list[0].kwargs['toolConfig']['tools']),13)
         self.assertNotIn('toolUse',json.dumps(saved));self.assertFalse(errors)
 
     def test_discount_natural_question_actual_calculator(self):

@@ -78,7 +78,7 @@ class OrdinaryConversationTests(unittest.TestCase):
         self.assertEqual(received[0][1], QUESTIONS[2])
         self.assertEqual(len(received[0][2]), 4)
         schemas = client.converse_stream.call_args_list[0].kwargs['toolConfig']['tools']
-        self.assertEqual(len(schemas), 12)
+        self.assertEqual(len(schemas), 13)
         self.assertEqual(len(client.converse_stream.call_args_list[-2].kwargs['messages']), 7)
         self.assertTrue(all(item.kwargs['modelId'] == 'offline' for item in client.converse_stream.call_args_list))
         requests = client.converse_stream.call_args_list

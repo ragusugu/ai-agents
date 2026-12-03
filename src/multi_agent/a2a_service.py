@@ -21,6 +21,8 @@ from a2a.client import ClientFactory,ClientConfig
 from a2a.types.a2a_pb2 import AgentCard,AgentCapabilities,AgentSkill,AgentInterface,Message,Part,Role,SendMessageRequest
 from a2a.helpers.proto_helpers import get_message_text
 from model import DeskError
+from observability import span
+from opentelemetry import propagate
 
 
 class PricingExecutor(AgentExecutor):
@@ -49,7 +51,11 @@ class Auth:
                 await send({'type':'http.response.start','status':401,'headers':[]})
                 await send({'type':'http.response.body','body':b'Unauthorized'})
                 return
-        await self.app(scope,receive,send)
+        if scope['type']=='http':
+            carrier={k.decode():v.decode()for k,v in scope.get('headers',[])}
+            with span('invoke_agent a2a-pricing',{'gen_ai.operation.name':'invoke_agent','gen_ai.agent.name':'pricing-a2a'},context=propagate.extract(carrier)):
+                await self.app(scope,receive,send)
+        else:await self.app(scope,receive,send)
 
 
 class PricingService:
@@ -78,7 +84,8 @@ class PricingService:
         return asyncio.run(self._call(job))
 
     async def _call(self,job):
-        async with httpx.AsyncClient(headers={'Authorization':'Bearer '+self.token},timeout=75,trust_env=False) as http:
+        headers={'Authorization':'Bearer '+self.token};propagate.inject(headers)
+        async with httpx.AsyncClient(headers=headers,timeout=75,trust_env=False) as http:
             factory=ClientFactory(ClientConfig(streaming=False,httpx_client=http))
             client=await factory.create_from_url(self.url)
             try:

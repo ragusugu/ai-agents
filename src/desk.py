@@ -19,6 +19,7 @@ import sys
 import time
 from contextlib import nullcontext
 import presentation as ui
+from observability import sessioned
 from configuration import get_model, ConfigurationError
 from telemetry import combine_usage, workflow_usage, response_stats, current_turn
 
@@ -118,6 +119,7 @@ def _validate_context_options(args, *, conversation=False):
         raise DeskError('--context-threshold must be 4000..100000 estimated tokens.')
 
 
+@sessioned('ask')
 def cmd_ask(args, *, prepared_retrieval=None):
     _validate_context_options(args)
     if getattr(args, 'mcp_config', None) and not getattr(args, 'agent', False):
@@ -544,6 +546,7 @@ def handle_command(line, state):
     return True
 
 
+@sessioned('chat')
 def cmd_chat(args):
     _validate_context_options(args, conversation=True)
     try:
@@ -738,9 +741,13 @@ def _execute_chat_workflow(tool, user_input, state):
             return dict(usage={key: turn.usage.get(key, 0)-before_usage.get(key, 0) for key in turn.usage},
                         provider_requests=turn.attempts-before_attempts,
                         usage_incomplete=turn.usage_incomplete, requests=list(requests),
-                        model=get_model(purpose='chat' if tool.get('name') in {'refund_workflow','audit_orders'} else 'task') if turn.attempts > before_attempts else None) if turn is not None else {}
+                        model=get_model(purpose='chat' if tool.get('name') in {'refund_workflow','audit_orders','evaluate_desk'} else 'task') if turn.attempts > before_attempts else None) if turn is not None else {}
         try:
-            if tool.get('name') == 'audit_orders':
+            if tool.get('name') == 'evaluate_desk':
+                from evaluation.conversation import dispatch as eval_dispatch
+                result = eval_dispatch(tool, user_input, state, progress=ui.progress_event)
+                ui.message(result['text'], title='Desk · Evaluation scorecard')
+            elif tool.get('name') == 'audit_orders':
                 from multi_agent.conversation import dispatch as audit_dispatch
                 result = audit_dispatch(tool, user_input, state, progress=ui.progress_event)
                 ui.message(result['text'], title='Desk · Order audit')
@@ -1015,6 +1022,7 @@ def print_accuracy_report(path, report, *, show_results=False, output_dir=None,
     print(_accuracy_summary(report))
 
 
+@sessioned('structured-output')
 def cmd_structured_output(args):
     from schemas import SCHEMA_PATH
     from challenge3_structured_output.structured_output import run_workflow
@@ -1138,6 +1146,8 @@ def build_parser():
     add_refund_parser(sub)
     from multi_agent.conversation import add_parser as add_audit_parser
     add_audit_parser(sub)
+    from evaluation.conversation import add_parser as add_eval_parser
+    add_eval_parser(sub)
     approval = sub.add_parser('harness-approve',help='record a local C10 approval decision without a model call')
     approval.add_argument('session')
     approval.add_argument('request')
@@ -1245,7 +1255,7 @@ def _dispatch_cli(argv=None, *, raise_errors=False):
     if not getattr(args, "func", None):
         parser.print_help()
         return 0, None
-    if args.command in {"chat", "ingest", "rebuild-output", "harness-approve", "refund", "audit"}:
+    if args.command in {"chat", "ingest", "rebuild-output", "harness-approve", "refund", "audit", "eval"}:
         # Ingest/recovery are local. Chat resolves its model itself and keeps
         # save/load/reset/ingest provider clients lazy.
         details = nullcontext()
@@ -1261,7 +1271,7 @@ def _dispatch_cli(argv=None, *, raise_errors=False):
             result = args.func(args)
             if isinstance(result, dict) and current_turn() is not None:
                 current_turn().ensure_usage(result.get("usage"))
-            return 0, result
+            return result.get('exit_code',0) if isinstance(result,dict) else 0, result
         except (DeskError, ConfigurationError, KeyboardInterrupt) as exc:
             if isinstance(exc, KeyboardInterrupt):
                 exc = DeskError("Operation interrupted; no completion was recorded.")

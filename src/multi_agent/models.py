@@ -8,6 +8,7 @@ from context_engineering.artifacts import encode
 from .budget import MODEL
 from .contracts import Plan,PricingReport,PolicyReport,Combined,Summary
 from .data import pricing_payload,policy_payload
+from observability import traced
 
 PROMPTS={
 'lead':'You are Desk audit lead. Plan exact contiguous batches covering every supplied order ordinal once, with no gaps or overlap. Each batch count<=50. Return JSON only matching schema. Prefer batches of50 orders. Do not invent findings or skip records.',
@@ -38,6 +39,7 @@ class Kimi:
         if result.get('stopReason') not in {'end_turn','tool_use'}:raise DeskError('Specialist response incomplete; not accepted.')
         return result['output']['message']
 
+    @traced('invoke_agent',lambda self,role,value,worker,**kwargs:{'gen_ai.operation.name':'invoke_agent','gen_ai.agent.name':role,'desk.worker.id':worker})
     def ask(self,role,value,worker,*,read=None,history=None):
         schema=SCHEMAS[role]
         messages=deepcopy(history or [])+[{'role':'user','content':[{'text':json.dumps({'schema':schema.model_json_schema(),'data':value},ensure_ascii=False,separators=(',',':'))}]}]
@@ -79,6 +81,7 @@ class Kimi:
 class Scripted:
     """Deterministic test model; never a paid-model observation."""
     identity='scripted-c12'
+    @traced('invoke_agent',lambda self,role,value,worker,**kwargs:{'gen_ai.operation.name':'invoke_agent','gen_ai.agent.name':role,'desk.worker.id':worker})
     def ask(self,role,value,worker,*,read=None,history=None):
         if role=='lead':return {'batches':[{'start':i,'count':min(50,value['orders']-i)} for i in range(0,value['orders'],50)]},[]
         if role in {'pricing','verifier'}:

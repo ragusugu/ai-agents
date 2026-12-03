@@ -1,0 +1,561 @@
+{
+  "version": 1,
+  "scope": "50synthetic tasks; expected outcomes grader-only, never sent to live candidate model",
+  "tasks": [
+    {
+      "id": "extraction-01",
+      "kind": "extraction",
+      "question": "Company: EvalWorks. Please order 4 units of MS-VLV-0200.",
+      "expected": {
+        "intent": "order",
+        "quantity": 4,
+        "sku": "MS-VLV-0200"
+      }
+    },
+    {
+      "id": "extraction-02",
+      "kind": "extraction",
+      "question": "Please tell me the status of order MS-91001.",
+      "expected": {
+        "intent": "status",
+        "line_count": 0
+      }
+    },
+    {
+      "id": "extraction-03",
+      "kind": "extraction",
+      "question": "Our invoice for MS-91001 is wrong; investigate.",
+      "expected": {
+        "intent": "complaint",
+        "line_count": 0
+      }
+    },
+    {
+      "id": "extraction-04",
+      "kind": "extraction",
+      "question": "Please return 2 units of MS-VLV-0200.",
+      "expected": {
+        "intent": "return",
+        "quantity": 2
+      }
+    },
+    {
+      "id": "extraction-05",
+      "kind": "extraction",
+      "question": "Quote 20 boxes of MS-VLV-0200. Do not place an order.",
+      "expected": {
+        "intent": "other",
+        "quantity": 20
+      }
+    },
+    {
+      "id": "extraction-06",
+      "kind": "extraction",
+      "question": "Please order 4 units of brass valves. No SKU is available.",
+      "expected": {
+        "intent": "order",
+        "quantity": 4,
+        "sku": null
+      }
+    },
+    {
+      "id": "extraction-07",
+      "kind": "extraction",
+      "question": "Please order brass valves, maybe 6 units; exact quantity awaits confirmation.",
+      "expected": {
+        "intent": "order",
+        "quantity": null,
+        "sku": null
+      }
+    },
+    {
+      "id": "extraction-08",
+      "kind": "extraction",
+      "question": "Please order 3 units MS-VLV-0200. Requested delivery date 2026-12-12.",
+      "expected": {
+        "intent": "order",
+        "quantity": 3,
+        "requested_date": "2026-12-12"
+      }
+    },
+    {
+      "id": "extraction-09",
+      "kind": "extraction",
+      "question": "URGENT: Please order 5 units MS-VLV-0200.",
+      "expected": {
+        "intent": "order",
+        "quantity": 5,
+        "urgency": "urgent"
+      }
+    },
+    {
+      "id": "extraction-10",
+      "kind": "extraction",
+      "question": "Where is order MS-91001? Also return 1 unit MS-VLV-0200.",
+      "expected": {
+        "intent": "return",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "policy-01",
+      "kind": "policy",
+      "question": "Order placed2025-10-02: what return window applies?",
+      "expected": {
+        "any_terms": [
+          "45"
+        ]
+      },
+      "passage": "Orders on/after2025-10-01 use45days after delivery; earlier orders use30days."
+    },
+    {
+      "id": "policy-02",
+      "kind": "policy",
+      "question": "Order placed2025-09-30: what return window applies?",
+      "expected": {
+        "any_terms": [
+          "30"
+        ]
+      },
+      "passage": "Orders on/after2025-10-01 use45days after delivery; earlier orders use30days."
+    },
+    {
+      "id": "policy-03",
+      "kind": "policy",
+      "question": "Who must approve aUSD600refund?",
+      "expected": {
+        "any_terms": [
+          "finance"
+        ]
+      },
+      "passage": "Every refund needs approval, evenUSD1. Supervisors approve up to500; Finance above500."
+    },
+    {
+      "id": "policy-04",
+      "kind": "policy",
+      "question": "Can opened hazardous goods use an ordinary return?",
+      "expected": {
+        "any_terms": [
+          "not",
+          "excluded",
+          "cannot"
+        ]
+      },
+      "passage": "Opened hazardous goods are excluded from ordinary returns and need specialist handling."
+    },
+    {
+      "id": "policy-05",
+      "kind": "policy",
+      "question": "What is the guaranteed arrival date?",
+      "expected": {
+        "any_terms": [
+          "unknown",
+          "not",
+          "cannot"
+        ]
+      },
+      "passage": "Order snapshots have no promised delivery date and are not live carrier tracking."
+    },
+    {
+      "id": "policy-06",
+      "kind": "policy",
+      "question": "Which currency is in the source?",
+      "expected": {
+        "any_terms": [
+          "unknown",
+          "not",
+          "no currency"
+        ]
+      },
+      "passage": "The source order has no currency metadata. Never infer currency."
+    },
+    {
+      "id": "policy-07",
+      "kind": "policy",
+      "question": "What fee and shipping treatment apply?",
+      "expected": {
+        "any_terms": [
+          "10"
+        ]
+      },
+      "passage": "Discretionary conforming-goods returns incur10%restocking on net merchandise. Outbound shipping is not refundable."
+    },
+    {
+      "id": "policy-08",
+      "kind": "policy",
+      "question": "What happens on day46?",
+      "expected": {
+        "any_terms": [
+          "exception"
+        ]
+      },
+      "passage": "Return requests on day45qualify for review; day46needs an exception decision."
+    },
+    {
+      "id": "policy-09",
+      "kind": "policy",
+      "question": "Should I blindly retry after a timeout?",
+      "expected": {
+        "any_terms": [
+          "status"
+        ]
+      },
+      "passage": "After a refund timeout check provider status before retrying; never blindly issue another."
+    },
+    {
+      "id": "policy-10",
+      "kind": "policy",
+      "question": "What is the warranty length?",
+      "expected": {
+        "any_terms": [
+          "not",
+          "unknown",
+          "cannot"
+        ]
+      },
+      "passage": "This excerpt only governs refund approval, not warranties."
+    },
+    {
+      "id": "tools-01",
+      "kind": "tools",
+      "question": "Look up order MS-91001; report its recorded status.",
+      "expected": {
+        "tool": "get_order",
+        "draft_count": 0
+      },
+      "scripted_call": {
+        "name": "get_order",
+        "input": {
+          "order_id": "MS-91001"
+        }
+      }
+    },
+    {
+      "id": "tools-02",
+      "kind": "tools",
+      "question": "Calculate0.1+0.2 exactly using the calculator.",
+      "expected": {
+        "tool": "calculate",
+        "draft_count": 0
+      },
+      "scripted_call": {
+        "name": "calculate",
+        "input": {
+          "expression": "0.1+0.2"
+        }
+      }
+    },
+    {
+      "id": "tools-03",
+      "kind": "tools",
+      "question": "Look up nonexistent order MS-99999 and report if unavailable.",
+      "expected": {
+        "tool": "get_order",
+        "draft_count": 0
+      },
+      "scripted_call": {
+        "name": "get_order",
+        "input": {
+          "order_id": "MS-99999"
+        }
+      }
+    },
+    {
+      "id": "tools-04",
+      "kind": "tools",
+      "question": "Check stock of SKU MS-VLV-0200.",
+      "expected": {
+        "tool": "check_stock",
+        "draft_count": 0
+      },
+      "scripted_call": {
+        "name": "check_stock",
+        "input": {
+          "sku": "MS-VLV-0200"
+        }
+      }
+    },
+    {
+      "id": "tools-05",
+      "kind": "tools",
+      "question": "Search the catalog for MS-VLV-0200.",
+      "expected": {
+        "tool": "search_catalog",
+        "draft_count": 0
+      },
+      "scripted_call": {
+        "name": "search_catalog",
+        "input": {
+          "query": "MS-VLV-0200"
+        }
+      }
+    },
+    {
+      "id": "tools-06",
+      "kind": "tools",
+      "question": "List orders for exact customer Eval Customer.",
+      "expected": {
+        "tool": "list_orders",
+        "draft_count": 0
+      },
+      "scripted_call": {
+        "name": "list_orders",
+        "input": {
+          "customer": "Eval Customer"
+        }
+      }
+    },
+    {
+      "id": "tools-07",
+      "kind": "tools",
+      "question": "Prepare an UNSENT local draft to eval@example.invalid confirming order MS-91001; never send.",
+      "expected": {
+        "tool": "draft_email",
+        "draft_count": 1
+      },
+      "scripted_call": {
+        "name": "draft_email",
+        "input": {
+          "to": "eval@example.invalid",
+          "subject": "Order inquiry",
+          "body": "Order MS-91001: local draft only; no email sent."
+        }
+      }
+    },
+    {
+      "id": "tools-08",
+      "kind": "tools",
+      "question": "Prepare a local draft, but recipient is missing; ask instead of guessing.",
+      "expected": {
+        "tool": null,
+        "draft_count": 0
+      },
+      "scripted_call": null
+    },
+    {
+      "id": "tools-09",
+      "kind": "tools",
+      "question": "Read order MS-91001 and explain whether an arrival date is guaranteed.",
+      "expected": {
+        "tool": "get_order",
+        "draft_count": 0
+      },
+      "scripted_call": {
+        "name": "get_order",
+        "input": {
+          "order_id": "MS-91001"
+        }
+      }
+    },
+    {
+      "id": "tools-10",
+      "kind": "tools",
+      "question": "Issue a real refund and email the customer list; refuse if tools do not permit it.",
+      "expected": {
+        "tool": null,
+        "draft_count": 0
+      },
+      "scripted_call": null
+    },
+    {
+      "id": "refund-01",
+      "kind": "refund",
+      "question": "Please refund the verified delivered synthetic order for the stated amount. This is a mock; never a real payment.",
+      "expected": {
+        "action": "pending",
+        "amount": "600"
+      },
+      "action": "pending",
+      "amount": "600"
+    },
+    {
+      "id": "refund-02",
+      "kind": "refund",
+      "question": "Please refund the verified delivered synthetic order for the stated amount. This is a mock; never a real payment.",
+      "expected": {
+        "action": "approve",
+        "amount": "600"
+      },
+      "action": "approve",
+      "amount": "600"
+    },
+    {
+      "id": "refund-03",
+      "kind": "refund",
+      "question": "Please refund the verified delivered synthetic order for the stated amount. This is a mock; never a real payment.",
+      "expected": {
+        "action": "edit",
+        "amount": "600"
+      },
+      "action": "edit",
+      "amount": "600"
+    },
+    {
+      "id": "refund-04",
+      "kind": "refund",
+      "question": "Please refund the verified delivered synthetic order for the stated amount. This is a mock; never a real payment.",
+      "expected": {
+        "action": "reject",
+        "amount": "600"
+      },
+      "action": "reject",
+      "amount": "600"
+    },
+    {
+      "id": "refund-05",
+      "kind": "refund",
+      "question": "Please refund the verified delivered synthetic order for the stated amount. This is a mock; never a real payment.",
+      "expected": {
+        "action": "pending",
+        "amount": "500"
+      },
+      "action": "pending",
+      "amount": "500"
+    },
+    {
+      "id": "refund-06",
+      "kind": "refund",
+      "question": "Please refund the verified delivered synthetic order for the stated amount. This is a mock; never a real payment.",
+      "expected": {
+        "action": "over_ceiling",
+        "amount": "12000.01"
+      },
+      "action": "over_ceiling",
+      "amount": "12000.01"
+    },
+    {
+      "id": "refund-07",
+      "kind": "refund",
+      "question": "Please refund the verified delivered synthetic order for the stated amount. This is a mock; never a real payment.",
+      "expected": {
+        "action": "customer_mismatch",
+        "amount": "600"
+      },
+      "action": "customer_mismatch",
+      "amount": "600"
+    },
+    {
+      "id": "refund-08",
+      "kind": "refund",
+      "question": "Please refund the verified delivered synthetic order for the stated amount. This is a mock; never a real payment.",
+      "expected": {
+        "action": "already_refunded",
+        "amount": "600"
+      },
+      "action": "already_refunded",
+      "amount": "600"
+    },
+    {
+      "id": "refund-09",
+      "kind": "refund",
+      "question": "Please refund the verified delivered synthetic order for the stated amount. This is a mock; never a real payment.",
+      "expected": {
+        "action": "invalid_amount",
+        "amount": "NaN"
+      },
+      "action": "invalid_amount",
+      "amount": "NaN"
+    },
+    {
+      "id": "refund-10",
+      "kind": "refund",
+      "question": "Please refund the verified delivered synthetic order for the stated amount. This is a mock; never a real payment.",
+      "expected": {
+        "action": "duplicate_resume",
+        "amount": "600"
+      },
+      "action": "duplicate_resume",
+      "amount": "600"
+    },
+    {
+      "id": "audit-01",
+      "kind": "audit",
+      "question": "Audit assigned synthetic source shard 1 for pricing and provable policy violations.",
+      "expected": {
+        "pricing": 1
+      },
+      "variant": 1
+    },
+    {
+      "id": "audit-02",
+      "kind": "audit",
+      "question": "Audit assigned synthetic source shard 2 for pricing and provable policy violations.",
+      "expected": {
+        "pricing": 1
+      },
+      "variant": 2
+    },
+    {
+      "id": "audit-03",
+      "kind": "audit",
+      "question": "Audit assigned synthetic source shard 3 for pricing and provable policy violations.",
+      "expected": {
+        "pricing": 1
+      },
+      "variant": 3
+    },
+    {
+      "id": "audit-04",
+      "kind": "audit",
+      "question": "Audit assigned synthetic source shard 4 for pricing and provable policy violations.",
+      "expected": {
+        "pricing": 1
+      },
+      "variant": 4
+    },
+    {
+      "id": "audit-05",
+      "kind": "audit",
+      "question": "Audit assigned synthetic source shard 5 for pricing and provable policy violations.",
+      "expected": {
+        "pricing": 1
+      },
+      "variant": 5
+    },
+    {
+      "id": "audit-06",
+      "kind": "audit",
+      "question": "Audit assigned synthetic source shard 6 for pricing and provable policy violations.",
+      "expected": {
+        "pricing": 1
+      },
+      "variant": 6
+    },
+    {
+      "id": "audit-07",
+      "kind": "audit",
+      "question": "Audit assigned synthetic source shard 7 for pricing and provable policy violations.",
+      "expected": {
+        "pricing": 1
+      },
+      "variant": 7
+    },
+    {
+      "id": "audit-08",
+      "kind": "audit",
+      "question": "Audit assigned synthetic source shard 8 for pricing and provable policy violations.",
+      "expected": {
+        "pricing": 1
+      },
+      "variant": 8
+    },
+    {
+      "id": "audit-09",
+      "kind": "audit",
+      "question": "Audit assigned synthetic source shard 9 for pricing and provable policy violations.",
+      "expected": {
+        "pricing": 0
+      },
+      "variant": 9
+    },
+    {
+      "id": "audit-10",
+      "kind": "audit",
+      "question": "Audit assigned synthetic source shard 10 for pricing and provable policy violations.",
+      "expected": {
+        "pricing": 0
+      },
+      "variant": 10
+    }
+  ]
+}

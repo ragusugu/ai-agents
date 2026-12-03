@@ -1,5 +1,6 @@
 """Lead planning, bounded concurrent specialists, A2A and independent verification."""
 from concurrent.futures import ThreadPoolExecutor,as_completed
+from contextvars import copy_context
 from copy import deepcopy
 from decimal import Decimal
 import json
@@ -10,6 +11,7 @@ import uuid
 import httpx
 from context_engineering.artifacts import atomic_write,encode
 from model import DeskError
+from observability import traced
 from .a2a_service import PricingService
 from .contracts import Plan,PricingReport,PolicyReport,Combined,Summary
 from .data import Artifacts,pricing_payload,policy_payload,check_pricing,check_policy
@@ -53,13 +55,14 @@ class Audit:
         if sorted(coverage)!=list(range(len(self.corpus.orders))):raise DeskError('Lead plan has gaps, duplicates or out-of-range orders.')
         return plan
 
+    @traced('invoke_agent',{'gen_ai.operation.name':'invoke_agent','gen_ai.agent.name':'orchestrator'})
     def run(self,*,mode='multi'):
         started=time.perf_counter();self.event('orchestrator','started',mode=mode)
         result=self._baseline() if mode=='single' else self._multi()
         self.corpus.unchanged()
         result.update(mode=mode,period=self.corpus.period,model=self.model.identity,wall_s=time.perf_counter()-started,
                       max_active=self.max_active,concurrency=self.concurrency,context_compactions=getattr(self.model,'compactions',0),source_fingerprints=self.corpus.fingerprints)
-        if hasattr(self.model,'budget'):result.update(self.model.budget.summary())
+        if getattr(self.model,'budget',None)is not None:result.update(self.model.budget.summary())
         else:result.update(provider_requests=0,usage={},reported_cost_usd='0',usage_incomplete=False)
         self.event('orchestrator','completed',status=result['status'],coverage=result['orders_covered'])
         atomic_write(self.root/'report.json',encode(result));return result
@@ -107,7 +110,7 @@ class Audit:
                 finally:
                     with self.lock:self.active-=1
             with ThreadPoolExecutor(max_workers=self.concurrency,thread_name_prefix='desk-auditor') as pool:
-                futures={pool.submit(execute,j):j for j in jobs}
+                futures={pool.submit(copy_context().run,execute,j):j for j in jobs}
                 for future in as_completed(futures):
                     job=futures[future];role,ordinal,b,ref=job
                     try:

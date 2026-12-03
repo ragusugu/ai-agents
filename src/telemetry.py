@@ -137,3 +137,11 @@ def response_stats(usage=None, *, latency=None, first_token=None, attempts=1, st
         except (ValueError, KeyError):
             pass
     return stats
+
+
+@contextmanager
+def isolated_accounting():
+    """Bulk trials report one durable aggregate to their calling conversation."""
+    turn_token=_turn.set(None);capture_token=_request_capture.set(None)
+    try:yield
+    finally:_request_capture.reset(capture_token);_turn.reset(turn_token)

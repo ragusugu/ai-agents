@@ -73,7 +73,8 @@ class Workflow:
                 raise
             self._event(state, name, 'completed', status=result.get('status'))
             return result
-        return wrapped
+        from observability import traced
+        return traced("desk.workflow."+name,{"desk.workflow.node":name})(wrapped)
 
     def classify(self, s):
         value = Classification.model_validate(self.judge('classify', {'request': s['request']})).model_dump()

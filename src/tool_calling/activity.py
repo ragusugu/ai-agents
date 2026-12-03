@@ -29,7 +29,7 @@ def activity_event(call, kind, status, **extra):
             'status': status, 'message': message, **extra}
 
 
-def execute_with_progress(registry, call, progress=None):
+def _execute_with_progress(registry, call, progress=None):
     if progress:
         progress(activity_event(call, 'tool_call', 'running'))
     try:
@@ -53,3 +53,12 @@ def execute_with_progress(registry, call, progress=None):
         progress(activity_event(call, 'tool_result', status,
                                error_code=payload.get('error', {}).get('code')))
     return result
+
+
+def execute_with_progress(registry, call, progress=None):
+    from observability import span
+    from opentelemetry.trace import Status,StatusCode
+    with span('execute_tool '+call['name'],{'gen_ai.operation.name':'execute_tool','gen_ai.tool.name':call['name'],'desk.tool.call_id':call.get('toolUseId','unknown')})as active:
+        result=_execute_with_progress(registry,call,progress)
+        if result['toolResult']['status']!='success':active.set_status(Status(StatusCode.ERROR))
+        return result

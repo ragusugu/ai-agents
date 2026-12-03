@@ -5,6 +5,7 @@ from typing import Literal
 import uuid
 from pydantic import Field
 from model import DeskError
+from observability import sessioned
 from telemetry import note_response
 from .contracts import Closed
 from .data import Corpus
@@ -72,6 +73,7 @@ def add_parser(sub):
     p.set_defaults(func=command)
 
 
+@sessioned('audit')
 def command(args):
     value=dispatch({'input':{'period':args.period,'mode':args.mode,'concurrency':args.concurrency}},'',{},progress=None)
     print(value['text']);return value

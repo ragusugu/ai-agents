@@ -53,7 +53,8 @@ def make_client(*, single_attempt=False, purpose="task", account=None, request_t
         retries=({"total_max_attempts": 1, "mode": "standard"} if single_attempt else
                  {"max_attempts": 1, "mode": "standard"}),
     )
-    return make_aws_session(selected).client("bedrock-runtime", config=cfg)
+    from observability import instrument_client
+    return instrument_client(make_aws_session(selected).client("bedrock-runtime", config=cfg))
 
 
 def _simulate_failure():

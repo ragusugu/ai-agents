@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import uuid
 from model import DeskError
+from observability import sessioned
 from .store import Store
 from .adapters import Business, ScriptedJudge, BedrockJudge
 from .engine import Workflow
@@ -29,6 +30,7 @@ def add_parser(sub):
     parser.set_defaults(func=command)
 
 
+@sessioned('refund')
 def command(args):
     run = args.run or (uuid.uuid4().hex if args.operation=='start' else None)
     if not run:
