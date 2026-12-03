@@ -24,6 +24,8 @@ class AgentActivityTests(unittest.TestCase):
         self.assertTrue(result['accepted'])
         states = [event['status'] for event in activity if 'status' in event]
         self.assertEqual(states, ['running', 'completed', 'reused'])
+        self.assertTrue(all(event['message'] for event in activity))
+        self.assertTrue(all('first' not in event['message'] and 'second' not in event['message'] for event in activity))
         self.assertEqual(sum(r['event'] == 'requested' for r in self.registry.records), 1)
         self.assertEqual(sum(r['event'] == 'reused_result' for r in self.registry.records), 1)
 

@@ -7,7 +7,7 @@ import time
 from model import DeskError, stream_tool_turn
 from telemetry import combine_usage
 from native_tools import checked_calls
-from tool_calling.activity import execute_with_progress
+from tool_calling.activity import activity_event, execute_with_progress
 from .limits import Limits, price_charge, usage_charge
 
 PROMPT = """You are Desk, a bounded multi-step assistant. Answer the original question
@@ -162,7 +162,7 @@ def run(question, *, client, model, limits, registry=None, history=None,
                     result = deepcopy(cache[key]); result['toolResult']['toolUseId'] = call['toolUseId']
                     registry.record({'event': 'reused_result', 'step': steps, 'call_id': call['toolUseId'], 'tool': call['name'],
                                      'repeat': repeats[key], 'message': 'Same snapshot/content; backend not executed again.'})
-                    if progress: progress({'kind': 'tool_result', 'tool': call['name'], 'call_id': call['toolUseId'], 'status': 'reused'})
+                    if progress: progress(activity_event(call, 'tool_result', 'reused'))
                 else:
                     result = execute_with_progress(registry, call, progress)
                     if cacheable: cache[key] = deepcopy(result)

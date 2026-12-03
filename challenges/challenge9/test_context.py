@@ -277,6 +277,7 @@ class ContextTests(unittest.TestCase):
         self.assertFalse(any(operation['reused'] for operation in result['operations']))
         self.assertEqual([event['status'] for event in activity if 'status' in event],
                          ['running', 'completed'] * 3)
+        self.assertTrue(all(event['message'] for event in activity))
 
     def test_archive_failure_does_not_relabel_executed_tool_as_pending(self):
         registry = self.context()
