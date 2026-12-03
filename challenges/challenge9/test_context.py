@@ -344,6 +344,28 @@ class ContextTests(unittest.TestCase):
         for argv in [['ask', 'task', '--context-engineering'], ['chat', '--agent-cache'],
                      ['chat', '--agent', '--mcp-config', 'example.json', '--context-engineering', '--context-threshold', '0']]:
             with self.assertRaises(DeskError): _validate_context_options(parser.parse_args(argv))
+        _validate_context_options(parser.parse_args(['chat', '--mcp-config', 'example.json',
+                                  '--context-engineering']), conversation=True)
+
+    def test_conversation_workflow_keeps_context_discovery_and_full_terminal_result(self):
+        from conversation_runtime import ConversationRegistry
+        executed = []
+        def workflow(native):
+            executed.append(native)
+            return {'text': 'Validated output ' + 'x'*80000, 'provider_requests': 1,
+                    'usage': {'inputTokens': 7, 'outputTokens': 3},
+                    'requests': [{'usage': {'inputTokens': 7, 'outputTokens': 3}}]}
+        registry = ContextRegistry(ConversationRegistry(LocalRegistry(), question='policy', execute=workflow),
+                                   directory=self.folder/'conversation')
+        self.assertIn('answer_documents', registry.catalog)
+        registry.selected = ['answer_documents']
+        result = run('policy', client=None, model='offline', registry=registry,
+                     limits=Limits(max_steps=3, seconds=30, token_budget=10000, output_tokens=128),
+                     transport=lambda *a, **kw: response(native=call('answer_documents')))
+        self.assertTrue(result['accepted'], result)
+        self.assertEqual(len(executed), 1)
+        self.assertGreater(result['operations'][0]['result_bytes'], 80000)
+        self.assertEqual(result['workflow_provider_requests'], 1)
 
     def test_customer_memory_revision_restart_isolation_and_never_store(self):
         path = self.folder/'memory.sqlite3'

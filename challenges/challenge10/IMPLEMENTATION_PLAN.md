@@ -108,3 +108,14 @@ Explicit host-install approval was followed using the official signed4.101.0/bui
 Pinned official Python Linux AMD64 image sha256:1284ed9f6807edb3fb05db99bce501971395b964ea445bc6d19d4eb5712ffeb6 passed real acceptance. [Isolation report](evidence/sandbox-2108e99d56e6/report.json) all10 true: host home aliases/outside-work canary invisible, outbound connection denied, loopback only, UID65534, read-only root, scoped work output and timeout-owned cleanup. [Skill report](evidence/skills-3ba3faf7ec8c/report.json) all7 true: both actual container scripts, explicit unsent MS-91001 draft, exact2-row INR18000.00 monthly report, one artifact accepted by configured reference validator, both containers removed. These observations resolve the prior missing-runtime gate, not a universal isolation guarantee. Zero new model requests, real refunds or emails.
 
 Final focused offline C10 run passed33 tests in61.130s with provider factories blocked ([log](evidence/final-release-c10-tests.txt)); distinct affected coverage remains226 including193 unchanged earlier regressions, not226+33. Delivery review caught the existing scripts/ ignore rule hiding both required skill entry points; narrow .gitignore exceptions now include only those two run.py files, keeping caches/local scripts ignored. Main/plan/notes reconcile actual results and preserve original8/10 real Kimi failures plus separate2/2 fresh corrections. Latest release authority is conditional branch commit/push only, no new tag or C11.
+
+## Ordinary-conversation merge review - 3 December 2026
+
+Resolved the incoming C9 engine/Desk merge and checked workflow accounting,
+approval suspension, replay, restored history and mandatory verification.
+Added conversation checkpoint/context restoration and four integration tests
+after finding a lost-citation/receipt regression. Final results and attribution
+are in [challenge10.md](challenge10.md#ordinary-conversation-merge-review---3-december-2026);
+the initial failure and lesson are in [NOTES.md](NOTES.md#ordinary-conversation-resume-review---3-december-2026).
+All 293 distinct offline checks and the configured local artifact validator
+passed. The user requested review and a local commit of all pending changes.

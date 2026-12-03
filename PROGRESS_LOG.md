@@ -216,3 +216,19 @@ the existing message field alongside structured activity fixed it. C10 33/33,
 shared 38/38 and chat 20/20 passed the affected recheck. No new provider calls,
 settings changes, container-acceptance claim, tag movement or C11 work. Generated
 evidence and the requested concise C7 demo guide remain ignored/local.
+
+## Review and commit all pending changes - 3 December 2026
+
+Confirmed `ch10` at `872fd6f` with an unfinished merge of `b5fd017` and two
+unmerged index entries. Reviewed the incoming ordinary-conversation integration
+and combined engine/Desk implementations. Fixed workflow citation/receipt and
+selection-state loss across approval suspension, and restored chat capability/
+history reconstruction for the native `ask --resume` entry point.
+
+293 distinct guarded offline checks passed: shared/integration 62, C10 33,
+C9 52, C8 18, C7 52, C6 56, C3 completion 7 and C3 skills 13. Final shared
+and C10 checks followed the corrections. The configured reference validator
+accepted one synthetic local draft. The initial targeted citation/receipt
+failure is recorded in the canonical C10 notebook; final evidence is linked
+from the main challenge document. No paid-provider or new Docker acceptance run.
+Completing the user-authorized local merge commit; publication was not requested.

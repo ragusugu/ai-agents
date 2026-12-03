@@ -320,3 +320,21 @@ events; no model request or result semantics changed. **39 focused offline check
 passed** (38 shared/activity and the stateful context lifecycle test), overlapping
 the broader 233-test result above. [Compatibility evidence](evidence/tool-activity-propagation-20261203/compat-summary.json).
 No paid calls or source-data/settings changes accompanied this correction.
+
+
+## Ordinary-conversation integration - 3 December 2026
+
+Merged C8 `2b2cf2f`, preserving context capability discovery, exact result archives,
+stateful cache opt-out, native replay and prompt-cache controls. The conversation
+registry is inside ContextRegistry, so workflows participate in discovery rather
+than bypassing it. Ordinary chat can use configured MCP/context options without
+`--agent`; explicit ask still requires its existing agent option. The terminal
+workflow returns its full validated completion before the native-replay size
+check; full evidence and nested provider accounting are preserved.
+
+**256 offline checks passed**: C6 56, C7 52, C8 18, C9 52, shared 58,
+C3 completion 7 and C3 skills 13. This includes a new context/conversation
+workflow regression with an 80KB completion, actual nested usage fixture and
+no extra synthesis request. SDK factories were blocked; local MCP transports
+use scripted model responses. [Actual results](evidence/unified-conversation-final-20261203/summary.json).
+No new provider execution or fresh downstream live acceptance is claimed.

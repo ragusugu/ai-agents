@@ -98,6 +98,10 @@ class HarnessRegistry:
         if saved['queued_response']:
             saved['queued_response']['message']=public_blocks([saved['queued_response']['message']])[0]
         saved['loaded_skills']=dict(self.skills.loaded)
+        if hasattr(self.original,'conversation_state'):
+            saved['conversation_state']=deepcopy(self.original.conversation_state)
+            saved['conversation_business_executed']=self.original.business_executed
+            saved['workflow_context']=deepcopy(self.original.workflow_context)
         base=self.original.original if hasattr(self.original,'compactions') else self.original
         saved['base_state']={key:deepcopy(getattr(base,key)) for key in ('receipts','uncertain_effects','evidence','snapshots') if hasattr(base,key)}
         if hasattr(self.original,'compactions'):
@@ -233,6 +237,16 @@ def run_harness(question,*,args,original,model,client,history,limits,emit,progre
     journal=Journal(ROOT/'.desk/harness',resume)
     if resume and not journal.path.exists():raise DeskError('Resume session does not exist.')
     with journal.exclusive():
+        rows=journal.read();state=journal.checkpoint() if resume else None
+        if state and state.get('workflow_context') is not None and not hasattr(original,'conversation_state'):
+            # Native ask --resume reconstructs the suspended chat's capability
+            # set and successful history before checking the original binding.
+            from conversation_runtime import ConversationRegistry
+            from desk import _execute_chat_workflow
+            context=deepcopy(state['workflow_context'])
+            if history is None:history=deepcopy(context['messages'])
+            original=ConversationRegistry(original,question=question,terminal=False,workflow_context=context,
+                execute=lambda call:_execute_chat_workflow(call,question,context))
         binding={'question':question,'model':model,'config':config,'instructions':digest(instructions),
             'skills':{k:v['sha256'] for k,v in skills.discover().items()},
             'references':digest(json.loads(references.read_text())),
@@ -244,7 +258,6 @@ def run_harness(question,*,args,original,model,client,history,limits,emit,progre
             'context_threshold':getattr(args,'context_threshold',12000)}
         journal.bind(binding)
         if progress:progress({'kind':'harness_session','message':'Harness session '+journal.id+'; durable events: '+str(journal.path)})
-        rows=journal.read();state=journal.checkpoint() if resume else None
         if resume:
             if any(r['event']=='on_stop' and r['accepted'] for r in rows):raise DeskError('Completed session cannot be resumed.')
             last=next((r['sequence'] for r in reversed(rows) if r['event']=='checkpoint'),0)
@@ -254,6 +267,9 @@ def run_harness(question,*,args,original,model,client,history,limits,emit,progre
             stopped=next((r for r in reversed(rows) if r['event']=='on_stop' and 'elapsed_s' in r),None)
             if stopped:state['elapsed_s']=max(state['elapsed_s'],stopped['elapsed_s'])
             for key,value in state.get('base_state',{}).items():setattr(original,key,value)
+            if 'conversation_state' in state and hasattr(original,'conversation_state'):
+                original.conversation_state=deepcopy(state['conversation_state'])
+                original.business_executed=state.get('conversation_business_executed',False)
         if getattr(args,'context_engineering',False):
             original=ContextRegistry(original,threshold=args.context_threshold,directory=journal.folder/'context',
                 restore_directory=bool(resume))

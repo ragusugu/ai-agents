@@ -245,3 +245,36 @@ Checks use guarded/scripted model responses and real local MCP traffic. No paid
 requests, new container-isolation acceptance claim, account/settings changes,
 tag changes or C11 work. The C6 twelve-question and C7 three-round live captures
 remain separately attributed historical evidence, not downstream live validation.
+
+## Ordinary-conversation merge review - 3 December 2026
+
+Resolved the incoming C9 ordinary-conversation merge in the native engine and
+Desk entry point, retaining durable approval, replay, hook and verification gates.
+Workflow requests and usage remain charged once across response replay, while
+execution details distinguish historical operations from new work. Ordinary chat
+keeps the three workflow capabilities alongside discovered MCP tools.
+
+Review found that completed workflow citations/receipts and the workflow-selection
+guard were not checkpointed. The initial targeted regression rejected a resumed
+valid citation with `Unknown policy citation in base registry.` and returned no
+workflow receipt. Checkpoints now preserve citations, the compact receipt and
+whether business tools already executed. A completed workflow cannot run again
+after suspension. Native `ask --resume` also reconstructs a suspended ordinary
+chat's workflow capabilities and successful prior history before checking its
+original session binding.
+
+**293 distinct offline checks passed:** C10 33, C9 52, C8 18, C7 52, C6 56,
+C3 completion 7, C3 skills 13 and shared/integration 62. The final C10 33/33 and
+shared 62/62 runs followed the review corrections; the other passing suites were
+run during this review. Four new shared tests cover citation/receipt/usage
+restoration, workflow repeat prevention, business-before-workflow restrictions
+and actual chat-to-ask resume dispatch with prior history. Provider factories
+were blocked; model streams and sandbox output in the new tests are fixtures.
+Existing C8/C9 tests exercise real local MCP traffic. The actual configured
+reference validator passed against one synthetic unsent local draft.
+[Suite logs](evidence/tests-20261203T044449Z/summary.json),
+[final review record](evidence/commit-review-20261203/summary.json),
+[validator result](evidence/commit-review-20261203/validator.json).
+
+This review is a local merge commit. No new live-provider or Docker acceptance
+run was performed; earlier live evidence retains its original attribution.

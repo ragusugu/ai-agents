@@ -403,3 +403,57 @@ was made. [Exact prompt](evidence/three-round-20261203/question.txt) and
 ignored/local. This is live evidence for the pushed C7 implementation, not fresh
 provider verification of C8/C9/C10. It was not replayed during migration and its
 remaining allowance is not reused.
+
+
+## One ordinary conversation - 3 December 2026
+
+Ordinary Desk chat now offers the bounded C7 tools and inherited structured-output,
+ingest and document-answer workflows in the same native selection. No keyword
+classifier, routing model request or duplicate initial selection was added. The
+same canonical history carries order facts into dependent stock/calculator work,
+policy follow-ups and a requested local draft. Standalone ask/tools/agent/workflow
+commands and the eight-command menu remain available; ch06 remains the earlier
+single-round branch. Only requested local drafts are saved, never sent. New
+implicit draft destinations are save/outbox; explicit paths and historical files
+and receipts remain intact.
+
+Workflow adapters retain existing validation, source paths, provider-purpose
+routing and independent batch controls. The sample display count never limits
+email processing. Direct workflow completions bypass the native replay payload
+limit and avoid another model synthesis. Reported nested SDK requests/tokens,
+including failed requests, are accounted separately from native loop steps.
+Native step/time/token/cost checkpoints do not claim a strict cap over an entire
+independently controlled batch; post-completion checkpoint rejection retains a
+compact actual workflow receipt and does not relabel persisted output as absent.
+Unknown or differently priced workflow usage fails the applicable cost checkpoint
+rather than being priced using another model's rates.
+
+Execution details in the conversation show step/tool, bounded safe arguments,
+full native JSON result bytes and reported input/output usage. Shared-step tokens
+are labelled as shared; final no-tool and nested workflow requests are included.
+Draft bodies, full retrieved passages and opaque call IDs are omitted from this
+presentation. Correlation/hash/size metadata remains in the audit. Trace text is
+not stored as the successful assistant reply.
+
+Actual offline evidence: C6 56, C7 52, shared/integration/budget 58, earlier chat
+completion 7 and chat skills 13 passed across the affected runs; the existing
+40-email/15-sample regression also passed (187 distinct checks). The last focused
+shared recheck passed 58/58 after correcting a failure-message concatenation;
+initial mock/import, parser-fixture and formatting failures remain in the local
+logs. The large terminal fixture retains all 27 persisted results with a display
+sample of two and a completion larger than 64 KiB. Real local tools/outbox and
+canonical RAG dispatch/citation validation are exercised with controlled provider
+streams, not new paid/provider calls. [Focused recheck](evidence/unified-conversation-resumed-20261203/shared-passing-recheck.txt),
+[40-email and large-terminal run, including preserved original failure](evidence/unified-conversation-resumed-20261203/focused.txt),
+[earlier suite records](evidence/unified-conversation-final-20261203/summary.json).
+
+The four conversation prompts remain proposed in local commands.md. Its captured
+three-dependent-round result belongs to published af43cbf: MS-FIT-0204, ordered
+164 EA, stock 1515 EA, remainder 1351 EA, three tool rounds/four model calls. That
+old live proof is not validation of this changed ordinary-chat implementation.
+C6's prior catalog-limit omissions and unexercised live invalid-argument rejection
+remain visible. demo_conversation.py is proposal-only: fresh direct approval is
+required for one clean reviewed ch07 four-turn run, fixed configured sugan Kimi
+US East route, global 16 SDK attempts across native and nested requests, at most
+1024 output tokens each, no retries/fallback/probes. It tees actual progress and
+requires an exact reviewed/published commit. It has not been executed.
