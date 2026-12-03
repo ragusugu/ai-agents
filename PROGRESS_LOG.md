@@ -85,7 +85,7 @@ Resume records: [C9 plan/research](challenges/challenge9/IMPLEMENTATION_PLAN.md)
 | --- | --- | --- |
 | 9 | `ch09` | Required acceptance passed; implementation committed/pushed/tagged and refs verified |
 | 10 | `ch10` | Released/remote verified at6349c41;226 checks; isolation10/10; skills7/7; stopped after C10 |
-| 11 | `ch11` | Required checks passed; final publication review |
+| 11 | `ch11` | Completed; branch/tag remote-verified at dc30102 |
 | 12 | `ch12` | Queued after verified C11 publication |
 | 13 | `ch13` | Queued after verified C12 publication |
 | 14 | `ch14` | Queued after verified C13 publication |
@@ -250,3 +250,5 @@ C11 implementation checkpoint: pinned engine imports and dependency compatibilit
 - Real Kimi first C11 observation failed safely after3 settled requests (USD0.0318648): policy judgement conflated 'not auto-approved' with 'ineligible', routing the eligible human-review case to rejection. No effects occurred; original state/ledger and original fixture are preserved in evidence/kimi-20261203T064845Z. Clarified the schema semantics (intrinsic eligibility independent of approval), supplied explicit requested amount/currency, and clarified the synthetic policy. This does not override model judgement or weaken canonical approval. Fresh targeted correction plus still-unrun audit uses a new finite case under the user'sUSD100 authorization; no old slots/ledger reused. Store token accounting also now includes cache input charges.
 
 - C11 real Kimi correction passed: actual classification/policy/fraud, durable human wait, explicit local amount edit450.25, matching mock refund/local unsent notification and critique. Required500-order Break It then exposed the intended limit: batch1 completed (50orders,1pricing finding); batch2 hit max_tokens and was rejected, so no fake full-audit result.100orders supplied/50fully accepted; order300 not reached. Original truncated response remains in evidence. No further C11 rerun is needed to turn a Break It failure into a pass. Preparing notebook/main evidence reconciliation and scoped commit/push.
+
+- C11 publication verified: implementation dc3010274475fb5586111ee527883ddcd8385b4f, live remote refs/heads/ch11 and peeled refs/tags/ch11 matched; clean tree.318distinct local checks, real corrected Kimi workflow, actual Break It failure preserved. New spending10requests/USD0.29169316. Completion tag remains pinned to tested implementation; this factual documentation checkpoint follows.

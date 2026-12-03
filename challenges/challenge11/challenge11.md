@@ -4,7 +4,7 @@ Branch `ch11`, based on clean remote-verified `ch10` at `ea60a0e`. Actual suppli
 
 ## Stage status
 
-Required implementation and acceptance established. Final scoped delivery review/publication in progress. All capabilities are reachable in ordinary Desk conversation and native CLI; eight slash commands remain unchanged. No production payment, email sending or authenticated manager identity is claimed.
+Required implementation and acceptance established. Published branch and annotated completion tag both verified at `dc3010274475fb5586111ee527883ddcd8385b4f`; clean tree after publication. All capabilities are reachable in ordinary Desk conversation and native CLI; eight slash commands remain unchanged. No production payment, email sending or authenticated manager identity is claimed.
 
 ## Build
 
