@@ -262,6 +262,7 @@ class ContextTests(unittest.TestCase):
     def test_stateful_notes_are_reread_instead_of_reusing_cached_results(self):
         registry = self.context()
         steps = []
+        activity = []
         def transport(client, model, messages, *args, **kwargs):
             steps.append(deepcopy(messages))
             n = len(steps)
@@ -269,11 +270,13 @@ class ContextTests(unittest.TestCase):
             notes = {'decisions': [str(n)], 'open_items': [], 'ids': []}
             return response(native=call('context_notes', {} if n in {1, 3} else {'notes': notes}, 'call_'+str(n)))
         result = run('task', client=object(), model='SCRIPTED', registry=registry,
-                     limits=Limits(5, 30, 10000), transport=transport)
+                     limits=Limits(5, 30, 10000), transport=transport, progress=activity.append)
         self.assertTrue(result['accepted'])
         last = steps[-1][-1]['content'][0]['toolResult']['content'][0]['json']
         self.assertEqual(last['data']['notes']['decisions'], ['2'])
         self.assertFalse(any(operation['reused'] for operation in result['operations']))
+        self.assertEqual([event['status'] for event in activity if 'status' in event],
+                         ['running', 'completed'] * 3)
 
     def test_archive_failure_does_not_relabel_executed_tool_as_pending(self):
         registry = self.context()

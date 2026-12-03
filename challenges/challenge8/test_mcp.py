@@ -310,11 +310,15 @@ class MCPTests(unittest.TestCase):
                 {'message': {'role': 'assistant', 'content': [{'text': 'Completed using the returned synthetic identity.'}]}, 'stop': 'end_turn', 'usage': {'inputTokens': 10, 'outputTokens': 10}}])
             def transport(*args, **kwargs):
                 return next(responses)
+            activity = []
             result = run('Call the unfamiliar capability.', client=object(), model='SCRIPTED',
-                         registry=registry, limits=Limits(max_steps=8, seconds=120, token_budget=64000), transport=transport)
+                         registry=registry, limits=Limits(max_steps=8, seconds=120, token_budget=64000),
+                         transport=transport, progress=activity.append)
             self.assertTrue(result['accepted'], result)
             self.assertEqual(result['completed_operations'], 1)
             self.assertEqual(result['provider_requests'], 0)
+            self.assertEqual([event['status'] for event in activity if 'status' in event], ['running', 'completed'])
+            self.assertEqual([event['call_id'] for event in activity if 'status' in event], ['native_1', 'native_1'])
             # An arbitrary server's output schema must not trigger remote schema retrieval.
             original = deepcopy(connections.discovery['first']['tools'])
             connections.discovery['first']['tools'][0]['outputSchema'] = {

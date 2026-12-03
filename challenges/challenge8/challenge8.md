@@ -135,3 +135,33 @@ Earlier agent-observed preparation: VS Code **1.148.0** was installed, and the [
 Historical C7 mode remains explicit when `--mcp-config` is absent; MCP failures never switch to it. Reset/exit close the MCP runtime, and only accepted canonical text exchanges are saved. The eight slash commands remain unchanged. Keys/tokens, server logs, generated evidence, drafts and sessions are ignored; no credentials/model settings/canonical data were changed by implementation. No new memory system, context compaction or paused semantic verifier was added.
 
 **Required Build/Done When acceptance is complete**, with the manual client result explicitly attributed to the user. A scoped C8 commit/push and the documented completion tag are now authorized; verify branch/tag refs at delivery and never overwrite a tag or force-push. Provider-dependent model recall observations remain unrun and pending; the manual client confirmation does not change the scripted nature of the Break It measurements in [NOTES.md](NOTES.md). Creating `ch09` and starting C9 are separate follow-up work.
+
+## Branch review — 2 December 2026
+
+Reviewed MCP configuration, independent server authorization, discovered schema handling, native replay and connection cleanup. Carried forward the authorized ch05 retry/telemetry fixes, seven SQLite ablation summaries in `src/ablation_table.sqlite3`, and automatic evaluator persistence. Fixed native stream cleanup so close errors cannot hide the original error/call audit or skip accounting. The draft-deduplication fixture no longer invents a policy citation requiring an ignored index; C8 creates its evidence folder before any test writes results.
+
+**154 tests passed** across final C8 16, C7 50, C6 56, shared regressions 23 and evaluator persistence 9. [Final C8 results](evidence/review-final-20261202T131732Z/summary.json); [unchanged inherited C7/C6 results](evidence/tests-20261202T131130Z/summary.json). The original index-dependency failure and a later Windows local-HTTP connection-abort failure remain in their separate logs; the final sequential C8 run passed all16. These are guarded/scripted model checks with real local MCP traffic, not new live-provider acceptance. Only a local branch commit is included; no push or tag change.
+
+Follow-up from the later-branch regression: bounded Windows ledger rename retries now handle transient lock codes5/32/33 without replaying a provider request. All11 experiment/budget tests passed, including two new real-file regressions for eventual publication and permanent reservation failure with zero SDK invocations. This raises distinct validated review coverage to **156 passing tests**; previously passing unrelated suites were not repeated.
+
+## Tool-activity propagation from Challenge 7 - 3 December 2026
+
+Merged `af43cbf` from `ch07`, carrying the published C6 conversation visibility
+and its guide/runner. Resolved the engine import conflict by retaining C8's
+`native_tools` validation and provider-neutral registry dispatch; no business
+dispatch was reintroduced into the generic loop. The shared execution hook
+reports actual registry start/results while cached reuse remains explicitly
+labelled. Discovered MCP tool names render as readable capability/server labels,
+for example Calculator (remote), with native IDs retained only internally.
+MCP configuration, authentication, schema validation, deadlines, local draft
+receipts, connection cleanup and the eight-command menu remain intact.
+
+Actual verification: **162 offline tests passed** (C6 56, C7 52, C8 16,
+shared/activity 38). C8 uses real local stdio/HTTP MCP transports with scripted
+model responses; provider SDK factories were blocked. The generic native-loop
+test also checks correlated Running/Completed events for a discovered unfamiliar
+capability, and presentation tests check readable MCP labels without call IDs.
+[Per-suite evidence](evidence/tool-activity-propagation-20261203/summary.json).
+No paid/provider check, external fetch, account/configuration change or new live
+acceptance claim was made. The prior C6 live catalog-limit omissions and lack of
+live runtime invalid-argument execution remain documented without rerun.

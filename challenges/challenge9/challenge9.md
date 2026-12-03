@@ -293,3 +293,21 @@ Implementation commit `5ccde915e6dc7996f9a3a4f0e85b1f364706fbec` is pushed to or
 Reviewed context metering/compaction, exact payload handles, customer-scoped memory revision transactions and the inherited tool/MCP boundaries. Included the authorized ch05 changes: automatic ablation persistence and seven measured rows in `src/ablation_table.sqlite3`, case-insensitive transient error handling and accurate per-attempt telemetry. Native stream cleanup now preserves the original error/audit/usage on close failure. Budget ledger publication retries only bounded Windows rename locks; failed reservation publication cannot invoke a provider. The C8 draft-dedup fixture no longer needs a private index and creates its evidence directory before writes. The Kimi routing check now exercises the shipped `.env.example` through a temporary config rather than depending on a developer private `.env`.
 
 **227 distinct tests passed:** C9 51, C8 16, C7 52, C6 56, C3 chat completion 7/chat skills 13, shared model regressions 23, evaluator persistence 9. [Consolidated local review evidence](evidence/branch-review-20261202.json). Initial private-config, missing-directory and Windows ledger-lock failures remain preserved in separate logs. No historical live result was rewritten and no new paid inference, live acceptance, tag change or C11 work was performed. This delivery is a local branch commit only; no push.
+
+## Tool-activity propagation from Challenge 8 - 3 December 2026
+
+Merged published `ch08` commit `5af7091`, preserving C9's context preparation,
+result archiving, replay, memory and budget boundaries. The cache conflict was
+resolved by retaining `reuse_cached_results`: stateful context registries still
+execute repeated requests and never return stale cached notes. Actual executions
+use the shared Running/result hook; legitimate reuse is labelled separately.
+The existing stateful-notes test now asserts three distinct execution lifecycles.
+Ordinary chat and opt-in agent/context paths keep their own dispatch semantics.
+
+Actual checks: **233 offline tests passed** (C6 56, C7 52, C8 16, C9 51,
+shared/activity 38, earlier chat completion/menu 7 and skill routing 13).
+[Per-suite logs and result](evidence/tool-activity-propagation-20261203/summary.json).
+Model SDK factories were blocked; local MCP traffic remained local. No paid
+requests, provider/account changes, new live acceptance claim or completion-tag
+movement. The separate C7 three-dependent-round live capture is recorded in its
+canonical document and applies to the pushed C7 code, not this C9 integration.

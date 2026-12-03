@@ -290,7 +290,7 @@ def _agent_limits(args, model):
         raise DeskError('Invalid agent limits or model-bound DESK_AGENT_PRICES_JSON configuration.') from exc
 
 
-def _agent_run(question, args, *, client, model, history, emit):
+def _agent_run(question, args, *, client, model, history, emit, progress=None):
     from agent_loop.engine import run
     _validate_context_options(args)
     if getattr(args, 'agent_cache', False) and not supports_agent_cache(model):
@@ -339,7 +339,7 @@ def _agent_run(question, args, *, client, model, history, emit):
         else:
             raise DeskError('Compact agent thinking is supported only for the configured Sonnet 5.5/Kimi K3.1 models; no fallback.')
     return run(question, client=client, model=model, history=history, registry=registry,
-        limits=_agent_limits(args, model), temperature=args.temperature, on_text=emit, progress=ui.progress_event,
+        limits=_agent_limits(args, model), temperature=args.temperature, on_text=emit, progress=progress or ui.progress_event,
         **({'model_fields': model_fields} if model_fields is not None else {}))
 
 
@@ -619,20 +619,32 @@ def _cmd_chat_session(args):
             tool_uses = []
             registry = None
             received = False
+            line_open = False
             try:
                 if client is None:
                     client = (make_client(single_attempt=True, purpose='chat', request_timeout=min(120, agent_limits.seconds))
                               if agent_mode else make_client(single_attempt=True, purpose="chat"))
                 with ui.assistant_stream(notice='Conversation draft · tool results and citations checked before saving.') as display:
                     def emit(value):
-                        nonlocal received
+                        nonlocal received, line_open
                         received = True
                         if display is not None: display.write(value)
-                        else: print(value, end='', flush=True)
+                        else:
+                            print(value, end='', flush=True)
+                            if value: line_open = not value.endswith('\n')
+                    def activity(event):
+                        nonlocal line_open
+                        if display is not None:
+                            display.progress_event(event)
+                        else:
+                            if line_open:
+                                print()
+                                line_open = False
+                            ui.progress_event(event)
                     started = time.perf_counter()
                     if agent_mode:
                         from agent_loop.engine import partial_text
-                        result = _agent_run(user_input, args, client=client, model=model, history=messages[:-1], emit=emit)
+                        result = _agent_run(user_input, args, client=client, model=model, history=messages[:-1], emit=emit, progress=activity)
                         if not result['accepted']:
                             if display is not None: display.failure_notice = partial_text(result)
                             raise DeskError(partial_text(result))
@@ -653,7 +665,7 @@ def _cmd_chat_session(args):
                                 registry=registry, history=messages[:-1], selection=first,
                                 configuration=configuration, system_prompt=system_prompt,
                                 max_tokens=max_tokens, temperature=args.temperature,
-                                on_text=emit, progress=ui.progress_event)
+                                on_text=emit, progress=activity)
                             text, usage = result['text'], result['usage']
                             attempts, stop = result['provider_requests'], 'end_turn'
                             tool_uses = []

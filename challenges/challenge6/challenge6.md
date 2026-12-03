@@ -995,3 +995,73 @@ The original 16-request budget and separate single-turn two-request bound are bo
 Delivery remains on `ch06`; the user authorized a scoped local commit after the final checks. Its actual identity is reported in the completion message; no push is authorized. Evidence is ignored and preserved locally. C5 human review/q16 remain held until all challenges finish; C3 verifier, LLM rerank fallback, context-window redesign and optional PDF parsing remain deferred.
 
 Provider protocol references: [AWS client-side tool use](https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use-client-side.html), [AWS native streaming/reasoning replay](https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference.html).
+
+## Branch review — 2 December 2026
+
+Reviewed the branch tool dispatch, validation, replay and failure boundaries while carrying forward the authorized ch05 changes. The shared native stream cleanup now preserves the original error/call audit and attempt accounting when SDK close fails. Case-insensitive transient-error handling, no replay after visible text/tool output, per-attempt telemetry and automatic SQLite ablation storage are included. The seven measured summaries are in `src/ablation_table.sqlite3`; native chat remains single-attempt.
+
+Local validation: **264 tests run, 263 passed and one optional cached CPU integration skipped** (C6 56, C5 70, C4 37, C3 78, shared regressions 23). The first isolated run lacked model configuration and the imported ch05 chat tests assumed retries; those original failures are retained in local evidence. The final run used explicit offline model selectors and native-chat assertions. Both provider factories were blocked in the challenge verifier; the shared model tests forbid network/AWS. No new paid calls or new live acceptance claim. [Final challenge-suite evidence](evidence/offline-20261202T130107Z/summary.json). This review is prepared for a local branch commit; no push is included.
+
+## Conversation demo reference - 2 December 2026
+
+[commands.md](commands.md) contains the requested separate manual conversation questions and acceptance checks for all five tools, the native round trip, structured failures, independent two-call batches, descriptions and logging. Expected order/catalog/calculator values were read from the real local backends; the return-window baseline was read from the source policy. These are expected checks, not new captured provider responses.
+
+Focused verification: **7 existing offline tests passed**, covering all five strict schemas/descriptions, correlated error logs, missing-source/backend failures, native result replay with a partially failing two-call batch, unknown-order error delivery to the model, invalid-argument delivery in ordinary chat, and two-tool chat/history handling. Both provider client factories were blocked by the existing test harness. No new live run was performed for the revised demo questions.
+
+## Visible business-tool activity - 2 December 2026
+
+Implemented on the saved local `ch06` checkout. Ordinary conversations now show
+readable tool names and real execution states independently of model prose:
+Order lookup, Catalog search, Stock check, Calculator and Policy search. Each
+registry dispatch emits Running; a returned, durably recorded result emits
+Completed or Failed with its error code rendered as words. Interrupted execution
+shows Interrupted; an audit failure shows Completion not confirmed. The UI omits
+opaque call IDs while native replay and audit events retain correlation.
+
+Tool activity stays visible above Rich's live draft, and on separate lines in
+plain or captured terminal output even when the selection preamble has no final
+newline. No-tool conversations emit no tool activity. Activity is not added to
+canonical conversation history; only an accepted final text exchange is saved.
+Final synthesis rejection or interruption still rejects the draft even if an
+earlier local tool completed. The eight-command menu is unchanged.
+
+Actual offline validation: **71 tests passed, 0 failures/errors/skips** with both
+SDK client factories blocked: 11 new tool-activity tests, 51 existing business
+tool/chat tests, 6 existing presentation render tests and 3 native-stream cleanup
+tests. The new checks use real local calculator/order/stock execution with mocked
+native provider streams. They cover the 12% discount result `561000.00`, lifecycle
+ordering before execution and after durable result persistence, independent
+partial failure, argument/backend errors, unknown tools, no-tool chat, IDs retained
+internally, clean successful history, rejected/interrupted synthesis, execution
+interruption, audit failure, and Rich interactive/noninteractive rendering.
+
+[Exact offline test output](evidence/tool-activity-20261202/offline-tests.txt).
+Regression checks remain offline; no new provider quality claim follows.
+
+### Requested live conversation check - blocked before execution
+
+A separate runner, `demo_tool_activity.py`, was prepared for the twelve numbered
+[conversation questions](commands.md), with fresh history, the configured
+`sugan` / `us.moonshotai.kimi-k3.1` / `us-east-1` route, at most 24 total SDK
+invocations and 2048 output tokens per call. It reserves a durable budget before
+transmission, prohibits rerunning a question and injects only transport/input/
+capture adapters. It would save actual application output and native/audit
+evidence separately. No persistent account settings or credentials were edited.
+
+**Actual live outcome: 0/12 questions executed; 0/24 provider calls.** Automatic
+approval review rejected launching that runner before process creation because
+it did not accept the authorization relayed through another chat as direct user
+authorization for outbound prompts and local business details. No live process,
+probe, alternate route or workaround was run. The prepared live runner has not
+been executed or validated against the provider. All twelve new live outcomes
+remain pending, including runtime invalid-argument rejection and partial-failure
+demonstrations. Existing historical live evidence above remains unchanged.
+
+
+## Live conversation demo completed from the original chat - 2 December 2026
+
+The earlier delegated launch rejection above remains part of the record. The user then directly requested local virtual-environment activation and a Desk conversation run in the original chat, where the exact route/data/budget approval was present. That launch was accepted. **12/12 questions completed as accepted application turns**, using **22/24 provider SDK calls**, each capped at **2048 output tokens**, on the approved Kimi Bedrock US East route. No question was rerun.
+
+Actual captured output, selected tools and per-question call counts are underneath each numbered question in [commands.md](commands.md). Full [live report](evidence/conversation-demo-20261202/report.json), [budget ledger](evidence/conversation-demo-20261202/ledger.json) and [offline capture verification](evidence/conversation-demo-20261202/verification.json) remain local. Protected data and persistent configuration hashes remained unchanged.
+
+All five tools were selected. Order/stock facts, calculator discount/decimal results, policy citations, structured unknown-order/division errors, independent two-call batches, partial-failure stock success, correlated audit records, and actual Running/Completed display were observed. **Parameter-level limitation:** the catalog demo returned only three products in the final answer, but the model omitted the requested tool limit; the backend correctly returned its default ten. The stricter catalog-parameter expectation was not met, and the actual output is preserved without rerun. **Question 11 clarified the invalid ID without execution:** live runtime invalid_arguments rejection was not exercised; offline coverage is separate. Application acceptance is not exhaustive semantic correctness. Stretch description mutation and the Break It task were not rerun. No commit or push was performed.
