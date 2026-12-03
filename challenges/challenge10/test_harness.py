@@ -15,6 +15,7 @@ from harness.runtime import HarnessRegistry,Verifier
 from harness.sandbox import Sandbox
 from harness.skills import Skills
 from model import DeskError
+from tool_calling.activity import execute_with_progress
 
 
 class HarnessTests(unittest.TestCase):
@@ -35,9 +36,9 @@ class HarnessTests(unittest.TestCase):
         # unittest calls run(result); retain the normal test runner method.
         return super().run(*args,**kwargs)
 
-    def execute_run(self,registry,*items,state=None,steps=8):
+    def execute_run(self,registry,*items,state=None,steps=8,progress=None):
         return run('Synthetic refund task',client=None,model='us.moonshotai.kimi-k3.1',limits=Limits(steps,60,10000),
-            registry=registry,transport=transport(*items),resume_state=state)
+            registry=registry,transport=transport(*items),resume_state=state,progress=progress)
 
     def test_policy_modes_thresholds_invalid_numbers_unknown_and_overlap(self):
         p=Policy(policy())
@@ -57,11 +58,13 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual(json.loads(self.fixture.path.read_text()),[])
 
     def test_delayed_approval_suspends_and_resumes_same_native_response_and_budget(self):
+        activity = []
         with self.journal.exclusive():
             registry=self.registry()
-            first=self.execute_run(registry,response(call('fixture__refund',{'order_id':'MS-91001','amount':'6000'},'refund_1')))
+            first=self.execute_run(registry,response(call('fixture__refund',{'order_id':'MS-91001','amount':'6000'},'refund_1')),progress=activity.append)
             self.assertFalse(first['accepted']);self.assertEqual(first['status'],'waiting_approval')
             self.assertEqual(json.loads(self.fixture.path.read_text()),[])
+            self.assertEqual([event['status'] for event in activity if 'status' in event], ['running', 'waiting_approval'])
             saved=self.journal.checkpoint()
         with self.journal.exclusive():
             self.journal.decide(first['approval_request'],'approve','manager_simulated')
@@ -80,10 +83,13 @@ class HarnessTests(unittest.TestCase):
             _,answer=self.journal.approval(other,'policy');self.assertIsNone(answer)
 
     def test_completed_effect_replayed_but_uncertain_effect_never_retried(self):
+        activity = []
         with self.journal.exclusive():
             registry=self.registry();native=call('fixture__refund',{'amount':'100','order_id':'MS-91001'})
-            first=registry.execute(native);self.assertEqual(registry.execute(native),first)
+            first=execute_with_progress(registry,native,activity.append)
+            self.assertEqual(execute_with_progress(registry,native,activity.append),first)
             self.assertEqual(len(json.loads(self.fixture.path.read_text())),1)
+            self.assertEqual([event['status'] for event in activity], ['running', 'completed', 'running', 'reused'])
             pending=call('fixture__refund',{'amount':'100'},'unknown')
             from harness.journal import digest
             self.journal.append('tool_intent',call_id='unknown',call_sha256=digest(pending),tool=pending['name'])

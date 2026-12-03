@@ -221,3 +221,27 @@ Implementation commit `6349c41e419a08838c6ea7a0bcaae05b5d3e8481` was non-force p
 Reviewed permission/argument gates, durable approval binding and replay, journal integrity, sandbox execution/cleanup and the configured on-stop validator. Included authorized ch05 model retry/telemetry changes and automatic storage of seven measured ablation summaries in `src/ablation_table.sqlite3`. Fixed native stream close failures masking original protocol errors/audit/usage and bounded Windows ledger publication locks without retrying inference. Fresh-checkout fixes: C8 evidence-directory creation and index-independent dedup fixture; C9 routing checked through the shipped public template; the scripted C10 CLI demo selects its Kimi model explicitly; repair-budget tests use clearly synthetic temporary baseline data with the required aggregate cost instead of ignored historical paid evidence. Production repair-ledger validation and actual historical evidence remain unchanged.
 
 **260 distinct tests passed:** C10 33, C9 51, C8 16, C7 52, C6 56, C3 chat completion 7/chat skills 13, shared model regressions 23, evaluator persistence 9. [Consolidated local review evidence](evidence/branch-review-20261202.json). The actual configured reference/artifact validator passed after final changes against one synthetic local draft: [validator result](evidence/review-configured-validator-20261202/report.json). All seven SQLite metrics match the unchanged original JSON; database integrity passes. Initial isolated failures are retained separately. These checks use guarded/scripted model interfaces and real local MCP traffic; no new paid inference or new container-isolation acceptance run was performed. Historical release evidence, original live failures, tags and the no-C11 boundary remain intact. This review is delivered as a local commit; no push.
+
+## Tool-activity propagation from Challenge 9 - 3 December 2026
+
+Integrated `b7286a0` from `ch09` while preserving native checkpoints, approval
+binding, replay, permission/hook boundaries and self-verification. Kept both C10
+history and inherited C9 review entries when resolving the progress-log conflict.
+Harness chat uses the conversation's progress callback. An approval wait displays
+Awaiting approval; a durable journal replay displays Reused recorded result, with
+no repeated effect. Native call correlation stays internal.
+
+Actual validation: **266 distinct offline tests passed** (C6 56, C7 52, C8 16,
+C9 51, C10 33, shared/activity 38, earlier chat completion 7 and skill routing 13).
+The first C10 run had one failure: a recorder's message-only callback rejected
+structured lifecycle events before execution. Restored the existing `message`
+field alongside structured fields, including cache-reuse events. The full C10
+retest passed 33/33, plus 38 shared and 20 chat checks; the original failure is
+preserved in [initial logs](evidence/tool-activity-propagation-20261203/summary.json)
+and [passing recheck](evidence/tool-activity-propagation-20261203/recheck-summary.json).
+Earlier passing suites were not repeated after this narrow compatibility fix.
+
+Checks use guarded/scripted model responses and real local MCP traffic. No paid
+requests, new container-isolation acceptance claim, account/settings changes,
+tag changes or C11 work. The C6 twelve-question and C7 three-round live captures
+remain separately attributed historical evidence, not downstream live validation.

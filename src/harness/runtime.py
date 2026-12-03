@@ -113,6 +113,7 @@ class HarnessRegistry:
             'content':[{'json':{'ok':ok,'data' if ok else 'error':data}}]}}
 
     def execute(self,native):
+        self.last_execution_reused = False
         call=deepcopy(native)
         for hook in self.pre_hooks:
             modified=hook(deepcopy(call))
@@ -142,7 +143,9 @@ class HarnessRegistry:
             if call['name']=='context_search' and hasattr(self.original,'selected'):
                 self.original.selected=cached['toolResult']['content'][0]['json']['data']['loaded']
             self.journal.append('tool_replayed',call_id=call['toolUseId'],tool=call['name'])
-            return self.post(call,deepcopy(cached))
+            result = self.post(call,deepcopy(cached))
+            self.last_execution_reused = True
+            return result
         if call['name'] in LOCAL:
             try:Draft202012Validator(LOCAL[call['name']][1]).validate(call['input'])
             except ValidationError:return self.result(native,False,{'code':'invalid_arguments'})

@@ -7,6 +7,7 @@ import time
 from model import DeskError, stream_tool_turn
 from telemetry import combine_usage
 from native_tools import checked_calls
+from tool_calling.activity import activity_event, execute_with_progress
 from .limits import Limits, price_charge, usage_charge
 
 PROMPT = """You are Desk, a bounded multi-step assistant. Answer the original question
@@ -181,15 +182,15 @@ def run(question, *, client, model, limits, registry=None, history=None,
                 key = registry.canonical(call)
                 repeats[key] = repeats.get(key, 0)+1
                 if repeats[key] > limits.repeat_limit: raise StopRun('repeated_tool_arguments')
-                if progress: progress({'kind': 'tool_call', 'message': f"Step {steps}: {call['name']} ({call['toolUseId']})…"})
                 cacheable = getattr(registry, 'reuse_cached_results', True)
                 reused = cacheable and key in cache
                 if reused:
                     result = deepcopy(cache[key]); result['toolResult']['toolUseId'] = call['toolUseId']
                     registry.record({'event': 'reused_result', 'step': steps, 'call_id': call['toolUseId'], 'tool': call['name'],
                                      'repeat': repeats[key], 'message': 'Same snapshot/content; backend not executed again.'})
+                    if progress: progress(activity_event(call, 'tool_result', 'reused'))
                 else:
-                    result = registry.execute(call)
+                    result = execute_with_progress(registry, call, progress)
                     if cacheable: cache[key] = deepcopy(result)
                 data = result['toolResult']['content'][0]['json']
                 fatal = registry.observe(call, result)

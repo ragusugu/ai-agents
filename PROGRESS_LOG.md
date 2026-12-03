@@ -197,3 +197,22 @@ Later challenges are deferred by the user after C10 release. Do not create their
 - **2026-12-02 18:44:19 IST — branch review and local commit authorized:** user requested ch06 onward and explicitly included current ch05 changes. Working in isolated ch10 checkout; shared stream/telemetry corrections and src/ablation_table.sqlite3 imported. Native-close masking fixed; offline fixtures corrected to avoid private .env, cached-index and historical paid-evidence dependencies where applicable. Original isolated failures retained. Fresh guarded challenge verification running; shared23 and SQLite/evaluator9 already passed. No new paid inference, publication, tag or C11 work.
 
 - **2026-12-02 18:57:19 IST — branch review verified for local commit:**260 distinct tests passed; actual configured artifact validator passed after final source changes. Summary: challenges/challenge10/evidence/branch-review-20261202.json. Seven exact SQLite stage summaries preserved. Fixed native close masking, Windows ledger publication and portable offline fixtures; production paid-ledger checks unchanged. Original failed runs retained. No provider request, image pull, new isolation claim, push, tag or C11 work.
+## Inherited Challenge 9 review record
+- **2026-12-02 18:44:19 IST — branch review and local commit authorized:** user requested ch06 onward and explicitly included current ch05 changes. Working in isolated ch09 checkout; shared stream/telemetry corrections and src/ablation_table.sqlite3 imported. Native-close masking fixed; offline fixtures corrected to avoid private .env, cached-index and historical paid-evidence dependencies where applicable. Original isolated failures retained. Fresh guarded challenge verification running; shared23 and SQLite/evaluator9 already passed. No new paid inference, publication, tag or C11 work.
+
+- **2026-12-02 18:55:49 IST — branch review verified for local commit:**227 distinct tests passed across final C9/C8/C7/C6/C3 and shared/evaluator checks; combined references in challenges/challenge9/evidence/branch-review-20261202.json. Seven SQLite metrics match unchanged original JSON exactly. Fixed native close masking, Windows ledger publication and fresh-checkout fixtures. Earlier failures preserved; no provider requests, push, tag or C11 work.
+
+## Authorized tool-activity migration - 3 December 2026
+
+C6 was published at db4c7ca; downstream merges published C7 af43cbf, C8 5af7091
+and C9 b7286a0. C10 integration preserves its permission/approval/resume journal,
+effect deduplication, context behavior and verification gates. The progress-log
+conflict retained both branches' historical records. Approval waiting and recorded
+effect replay have explicit UI states, without opaque tool-call IDs.
+
+266 distinct offline checks passed across the affected challenge/shared/chat
+suites. The initial C10 callback-compatibility failure remains recorded; restoring
+the existing message field alongside structured activity fixed it. C10 33/33,
+shared 38/38 and chat 20/20 passed the affected recheck. No new provider calls,
+settings changes, container-acceptance claim, tag movement or C11 work. Generated
+evidence and the requested concise C7 demo guide remain ignored/local.
