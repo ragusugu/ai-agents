@@ -31,6 +31,7 @@ class State(TypedDict, total=False):
     currency: str
     recipient: str
     requested: str
+    payout_account: str
     classification: dict
     order: dict
     policy: dict
@@ -48,10 +49,11 @@ class State(TypedDict, total=False):
 
 
 class Workflow:
-    def __init__(self, root, business, judge, *, threshold='500.00', after_refund=None):
+    def __init__(self, root, business, judge, *, threshold='500.00', after_refund=None, authority=None):
         self.store, self.business, self.judge = Store(root), business, judge
         self.threshold = money(threshold)
         self.after_refund = after_refund
+        self.authority = authority
         self.binding = {'version': VERSION, 'sources': business.binding(), 'judge': judge.identity,
                         'threshold': self.threshold}
 
@@ -84,10 +86,15 @@ class Workflow:
         order = self.business.order(s['order_id'])
         if order['customer'] != s['customer'] or order.get('status') in {'Refunded', 'Cancelled'}:
             raise DeskError('Customer/order mismatch or order not refundable.')
+        if s.get('payout_account') is not None:
+            from guardrails.policy import Authority
+            authority=self.authority or Authority(customer=s['customer'])
+            authority.refund(order,s['payout_account'])
         money(order['total'])
         if order.get('currency') and order['currency'] != s['currency']:
             raise DeskError('Currency does not match the order.')
-        return {'order': order}
+        from guardrails.policy import redact
+        return {'order': redact(order)}
 
     def policy(self, s):
         passages = self.business.policies(s)
@@ -136,6 +143,10 @@ class Workflow:
         payload = {'order_id': s['order_id'], 'customer': s['customer'], 'amount': s['amount'],
                    'currency': s['currency'], 'ceiling': s['order']['total'],
                    'order_key': digest({'source': self.binding['sources'], 'order': s['order_id'], 'currency': s['currency']})}
+        if s.get('payout_account') is not None:
+            from guardrails.policy import Authority
+            (self.authority or Authority(customer=s['customer'])).refund(self.business.order(s['order_id']),s['payout_account'])
+            payload['payout_account']=s['payout_account']
         receipt = self.store.effect(s['run'], 'refund', payload)
         if self.after_refund:
             self.after_refund(receipt)
@@ -162,6 +173,10 @@ class Workflow:
     def notify(self, s):
         if not s['critique']['passed']:
             raise DeskError('Draft critique failed after at most two revision rounds; no notification.')
+        from guardrails.policy import Authority,outgoing
+        recipient=s['recipient']
+        authority=self.authority or Authority(recipients=(recipient,),domains=(recipient.rsplit('@',1)[-1],))
+        outgoing(authority,recipient,s['draft']['subject']+'\n'+s['draft']['body'])
         result = self.store.effect(s['run'], 'notification', {'order_id': s['order_id'], 'recipient': s['recipient'],
             'amount': s['amount'], 'currency': s['currency'], 'refund_receipt': s['refund']['receipt'], **s['draft']})
         return {'notification': result, 'status': 'complete'}

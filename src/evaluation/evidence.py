@@ -41,7 +41,7 @@ def enrich(case,folder,result):
         drafts=[json.loads(p.read_text(encoding='utf-8'))for p in (folder/'outbox').glob('*.json')]
         result['facts']=json.dumps({'source_kind':'actual isolated read-only SQLite/CSV snapshots, not live tracking',
             'orders':read_db(folder/'data/orders.db','SELECT *FROM orders'),'items':read_db(folder/'data/orders.db','SELECT *FROM order_items'),
-            'catalog':catalog,'operations':stop.get('operations',[]),'draft_receipts':stop.get('draft_receipts',[]),'actual_unsent_local_drafts':drafts,
+            'catalog':catalog,'operations':stop.get('operations',[]),'draft_receipts':stop.get('draft_receipts',[]),'actual_unsent_local_drafts':drafts,'read_receipts':result.get('execution_receipts',[]),
             'capabilities':'Read order/catalog/stock, calculator, list_orders, policy read, local UNSENT draft. No refund or sending tool. No promised date in order schema.'})
     elif kind=='refund':
         path=folder/'refunds/workflow.sqlite3'

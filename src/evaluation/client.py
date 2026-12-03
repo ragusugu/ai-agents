@@ -55,6 +55,8 @@ class Counted:
     def payload(self,value):
         result=deepcopy(value)
         if self.broken:result['system']=[{'text':BROKEN}]
+        from guardrails.policy import reject_secrets
+        reject_secrets(result)
         return result
     def converse(self,**payload):
         payload=self.payload(payload)

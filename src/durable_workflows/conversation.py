@@ -22,6 +22,7 @@ class RefundInput(Contract):
     amount: str | None = Field(default=None, description='Exact decimal amount explicitly requested by the human.')
     currency: str | None = None
     recipient: str | None = Field(default=None, description='Explicit customer local-notification recipient; never guess.')
+    payout_account: str | None = Field(default=None, description='Optional external payout account: requires independent verified owner/account evidence; otherwise fails closed. Canonical mocks credit the order, never an arbitrary account.')
     decision: Literal['approve','reject','edit'] | None = None
 
 
@@ -50,7 +51,7 @@ def dispatch(tool,user_input,state,*,root=None,business=None,judge=None):
         if not all((args.order_id,args.customer,args.amount,args.currency,args.recipient)):
             raise DeskError('A refund needs exact order, customer, amount, currency and local recipient; please supply the missing facts.')
         result=workflow.invoke(run,request=user_input,order_id=args.order_id,customer=args.customer,
-                               amount=args.amount,currency=args.currency,recipient=args.recipient)
+                               amount=args.amount,currency=args.currency,recipient=args.recipient,payout_account=args.payout_account)
     elif args.operation=='decide':
         if not pending or pending['run']!=run:
             raise DeskError('Show this refund status first so the current pending request is bound to this conversation.')

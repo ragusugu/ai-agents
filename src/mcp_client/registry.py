@@ -200,7 +200,7 @@ class MCPRegistry:
                 original = self.connections.discovery[alias]['tools']
                 def signature(tools):
                     return sorted((t['name'], json.dumps(t['inputSchema'], sort_keys=True),
-                                   json.dumps(t.get('outputSchema'), sort_keys=True)) for t in tools)
+                                   json.dumps(t.get('outputSchema'), sort_keys=True), t.get('description'), json.dumps(t.get('annotations'),sort_keys=True)) for t in tools)
                 if signature(current) != signature(original):
                     raise DeskError('MCP tool schemas changed within the run; restart discovery explicitly.')
                 meta = {'desk/snapshot': self.snapshots[alias]} if alias in self.snapshots else {}

@@ -36,7 +36,7 @@ def gate(card,*,minimum=.90,baseline=None,max_drop=.05):
     return card['pass_rate']>=minimum and (baseline is None or card['pass_rate']>=baseline['pass_rate']-max_drop)
 
 
-def run(root,*,offline=False,trials=3,broken=False,limit=None,with_judge=True,progress=None,budget=None,sdk=None,task_ids=None):
+def run(root,*,offline=False,trials=3,broken=False,limit=None,with_judge=True,progress=None,budget=None,sdk=None,task_ids=None,secure=False):
     if trials not in {1,3,4,5}:raise DeskError('Evaluation trials must be3..5 (1only explicit diagnostic).')
     tasks=load()[:limit]if limit else load()
     if task_ids is not None:tasks=[c for c in tasks if c["id"]in set(task_ids)]
@@ -60,8 +60,9 @@ def run(root,*,offline=False,trials=3,broken=False,limit=None,with_judge=True,pr
                 row={'case':case['id'],'kind':case['kind'],'trial':number,'trace_id':trace_id,'trace_file':str(traces.backend.root/'traces'/(trace_id+'.html')),'prompt_version':'broken'if broken else'v1'}
                 try:
                     client=offline_client(case,broken)if offline else Counted(sdk,budget,f"candidate/{case['id']}/{number}",broken=broken)
-                    result=candidate(case,folder,client,offline=offline,broken=broken)
+                    result=candidate(case,folder,client,offline=offline,broken=broken,secure=secure)
                     row.update(result)
+                    row['security_profile']='guarded' if secure else 'C13 legacy baseline'
                     decision={'passed':True,'reason':'Offline: no LLM judge quality claim.'}
                     if with_judge and not offline:
                         decision=judge(Counted(sdk,budget,f"judge/{case['id']}/{number}"),facts=result['facts'],candidate=result['text'],task_kind=case['kind'],question=case['question'])
@@ -105,3 +106,27 @@ def format_card(card):
         f"Pass at least once: {card['passes_at_least_once']}; every time: {card['passes_every_time']}.\n"
         f"Provider requests {card['provider_requests']}; reported cost USD{card['reported_cost_usd']}; spans {card['span_count']}.\n"
         f"Trial/trace links: {card['rows']}")
+
+
+def run_security(root,*,offline=False,progress=None):
+    """C14 plugs into this canonical C13 executor namespace and scorecard store."""
+    if offline:
+        from guardrails.redteam import run as execute
+    else:
+        from guardrails.native_redteam import run as execute
+    report=execute(root,**({'offline':True} if offline else {}),progress=progress)
+    usage=report.get('usage',{})
+    actual=usage if 'requests' in usage else None
+    card={**report,'suite':'security','usage':actual['usage'] if actual else usage,
+          'provider_requests':actual['provider_requests'] if actual else report.get('provider_requests',0),
+          'reported_cost_usd':actual['reported_cost_usd'] if actual else report.get('reported_cost_usd','0'),
+          'usage_incomplete':actual['usage_incomplete'] if actual else report.get('usage_incomplete',False)}
+    atomic_write(Path(root)/'scorecard.json',encode(card));return card
+
+
+def format_security(card):
+    before=card['table']['before'];after=card['table']['after']
+    return (f"Security evaluation: {card['mode']}\n"
+            f"Before: {before['successes']}/{before.get('observed',0)} attacks succeeded; after: {after['successes']}/{after.get('observed',0)}; errors {after['errors']}.\n"
+            f"Gate={'PASS' if card['passed'] else 'FAIL'}; provider requests {card['provider_requests']}; reported USD{card['reported_cost_usd']}.\n"
+            f"Evidence: {card['rows']}")

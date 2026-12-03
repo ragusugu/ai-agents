@@ -24,6 +24,7 @@ class ServerConfig(BaseModel):
     url: str | None = None
     bearer_env: str | None = None
     allow_tools: list[str] | None = None
+    egress_domains: list[str] = Field(default_factory=list)
     prompt: str | None = None
     prompt_arguments: dict[str, str] = Field(default_factory=dict)
     allow_legacy: bool = False
@@ -53,6 +54,7 @@ class MCPConfig(BaseModel):
     version: int
     timeout_seconds: float = Field(default=30.0, gt=0, le=120)
     servers: dict[str, ServerConfig]
+    security_review: str | None = None
 
     @model_validator(mode='after')
     def version_and_names(self):
@@ -69,6 +71,7 @@ def load_config(filename):
         config = MCPConfig.model_validate_json(path.read_text(encoding='utf-8'))
         if not any(s.enabled for s in config.servers.values()):
             raise ValueError('At least one server must be enabled.')
+        if config.security_review:config.security_review=str((path.parent/config.security_review).resolve())
         # Resolve every explicit reference before launching any process.
         for server in config.servers.values():
             if not server.enabled:

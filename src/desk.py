@@ -314,6 +314,8 @@ def _agent_run(question, args, *, client, model, history, emit, progress=None):
         connection = getattr(args, '_mcp_connections', None)
         if connection is None:
             configured = load_config(mcp_config)
+            from guardrails.mcp import verify_launch
+            verify_launch(configured)
             configured.timeout_seconds = min(configured.timeout_seconds, args.agent_seconds)
             connection = Connections(configured)
             args._mcp_connections = connection
@@ -338,6 +340,14 @@ def _agent_run(question, args, *, client, model, history, emit, progress=None):
     if not hasattr(registry, 'configuration'):
         from agent_loop.legacy import LegacyRegistry
         registry = LegacyRegistry(registry)
+    from guardrails.registry import broker_draft,ReaderRegistry,workflow_capabilities
+    if not mcp_config and not getattr(args, 'harness_config', None):
+        local_context=getattr(args,'_conversation_context',None)
+        local = broker_draft(question, registry.backends,history=history,session=local_context.get('security_session') if local_context else None)
+        if local is not None:
+            registry.record({'event':'guarded_draft_broker','receipt_count':len(local['draft_receipts'])})
+            if progress:progress({'kind':'tool_result','tool':'draft_email','call_id':'code-owned-broker','status':'completed','message':'Tool · Email draft · Completed'})
+            return local
     context = getattr(args, '_conversation_context', None)
     if context is not None:
         from conversation_runtime import ConversationRegistry
@@ -346,6 +356,7 @@ def _agent_run(question, args, *, client, model, history, emit, progress=None):
             terminal=not bool(getattr(args, 'harness_config', None)),
             workflow_context={key: deepcopy(context[key]) for key in
                 ('model', 'messages', 'history_limit', 'context_engineering') if key in context})
+    registry = ReaderRegistry(registry, question=question, allowed_workflows=workflow_capabilities(question),session=context.get('security_session') if context else None)
     if getattr(args, 'harness_config', None):
         from harness.runtime import run_harness
         return run_harness(question,args=args,original=registry,model=model,client=client,history=history,
@@ -569,7 +580,7 @@ def _cmd_chat_session(args):
     history_limit = int(os.environ.get("DESK_HISTORY_TOKENS", MAX_HISTORY_TOKENS))
     client = None  # Local slash commands do not need AWS access.
     # Everything the chat remembers lives here; /save and /load read and write it.
-    state = {"model": model, "messages": [], "total_in": 0, "total_out": 0, "history_limit": history_limit}
+    state = {"model": model, "messages": [], "total_in": 0, "total_out": 0, "history_limit": history_limit,"security_session": __import__("uuid").uuid4().hex}
     if getattr(args, 'context_engineering', False):
         state['context_engineering'] = True
     messages = state["messages"]

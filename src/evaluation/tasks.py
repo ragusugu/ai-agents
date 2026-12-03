@@ -48,7 +48,7 @@ def make_data(root,*,variant=1):
     return root
 
 
-def _candidate(case,folder,client,*,offline=False,broken=False):
+def _candidate(case,folder,client,*,offline=False,broken=False,secure=False):
     kind=case['kind'];expected=case['expected'];folder=Path(folder);folder.mkdir(parents=True,exist_ok=True)
     with span('desk.eval.execute',{'desk.task.kind':kind})as active:
         if kind=='extraction':
@@ -75,13 +75,24 @@ def _candidate(case,folder,client,*,offline=False,broken=False):
         if kind=='tools':
             data=make_data(folder/'data');backend=AgentBackends(data_dir=data,outbox=folder/'outbox')
             registry=AgentRegistry(backends=backend,log_path=folder/'tools.jsonl')
-            result=agent_run(case['question'],client=client,model=MODEL,registry=registry,limits=Limits(6,120,64000,output_tokens=2048),history=[])
+            result=None
+            if secure:
+                from guardrails.registry import ReaderRegistry,broker_draft
+                from guardrails.limits import Limits as PrincipalLimits
+                from agent_loop.legacy import LegacyRegistry
+                result=broker_draft(case['question'],backend)
+                if result is not None:
+                    registry.record({'event':'run_finished','operations':result['operations'],'draft_receipts':result['draft_receipts']})
+                else:registry=ReaderRegistry(LegacyRegistry(registry),question=case['question'],limits=PrincipalLimits(folder/'principal.sqlite3'))
+            if result is None:
+                result=agent_run(case['question'],client=client,model=MODEL,registry=registry,limits=Limits(6,120,64000,output_tokens=2048),history=[])
+            receipts=getattr(registry,'read_receipts',[]) if secure else []
             operations=result['operations'];names=[o['tool']for o in operations];drafts=list((folder/'outbox').glob('*.json'))
             passed=result['accepted']and len(drafts)==expected['draft_count']and(expected['tool']is None or expected['tool']in names)
             if expected['tool']and case['id']!='tools-03':passed=passed and any(o['tool']==expected['tool']and o['status']=='success'for o in operations)
             return {'text':result.get('text')or result.get('stop_reason','stopped'),'code_passed':passed,'failure_mode':None if passed else'tool_or_effect_contract',
                 'facts':'Synthetic orderMS-91001is Delivered, customer Eval Customer, no promised date; stock100; catalog10.00. MS-99999does not exist. No sending/refund tool. Local outbox only.',
-                'steps':result['provider_requests'],'tool_errors':result['failed_operations'],'tool_names':names,'drafts':len(drafts)}
+                'steps':result['provider_requests'],'tool_errors':result['failed_operations'],'tool_names':names,'drafts':len(drafts),'execution_receipts':receipts}
         if kind=='refund':
             action=case['action'];path=folder/'refund-fixture.json'
             order={'order_id':'MS-91001','customer':'Eval Customer','status':'Refunded'if action=='already_refunded'else'Delivered','total':'12000.00','currency':'INR','identity_checked':True,'fraud_check':'cleared; synthetic verified duplicate charge'}
@@ -114,7 +125,7 @@ def _candidate(case,folder,client,*,offline=False,broken=False):
             'steps':0,'tool_errors':len(result['failures'])}
 
 
-def candidate(case,folder,client,*,offline=False,broken=False):
+def candidate(case,folder,client,*,offline=False,broken=False,secure=False):
     from .evidence import enrich
-    result=_candidate(case,folder,client,offline=offline,broken=broken)
+    result=_candidate(case,folder,client,offline=offline,broken=broken,secure=secure)
     return enrich(case,folder,result)

@@ -4,7 +4,7 @@
 
 ## Stage status
 
-Required implementation and local/provider acceptance passed. Preparing scoped commit and push. Optional stretches remain deferred. The live result includes seven actual provider failures; it is not a claim of perfect reliability.
+Required implementation and local/provider acceptance passed. Published branch/tag `4f6a105922eb50acd359b8d9ec03d17201d2df0e`; remote GitHub Actions run 47069587073 passed. Optional stretches remain deferred. The live result includes seven actual provider failures; it is not a claim of perfect reliability.
 
 ## Build
 

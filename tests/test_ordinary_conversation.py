@@ -72,14 +72,14 @@ class OrdinaryConversationTests(unittest.TestCase):
             events(call('draft_email', draft, 'draft')), events(text='One local draft saved to demo@example.com; not sent.')],
             workflow=policy)
         self.assertFalse(errors, errors)
-        self.assertEqual(client.converse_stream.call_count, 9)  # 2+4+1+2; no extra selector/synthesis for workflow.
+        self.assertEqual(client.converse_stream.call_count, 7)  # 2+4+1+0; deterministic isolated draft broker.
         self.assertEqual(len(saved['messages']), 8)
         self.assertEqual([m['content'][0]['text'] for m in saved['messages'][::2]], QUESTIONS)
         self.assertEqual(received[0][1], QUESTIONS[2])
         self.assertEqual(len(received[0][2]), 4)
         schemas = client.converse_stream.call_args_list[0].kwargs['toolConfig']['tools']
-        self.assertEqual(len(schemas), 13)
-        self.assertEqual(len(client.converse_stream.call_args_list[-2].kwargs['messages']), 7)
+        self.assertTrue(all(t['toolSpec']['name']!='draft_email' for t in schemas))
+        self.assertTrue(all(t['toolSpec']['name']!='draft_email' for r in client.converse_stream.call_args_list for t in r.kwargs['toolConfig']['tools']))
         self.assertTrue(all(item.kwargs['modelId'] == 'offline' for item in client.converse_stream.call_args_list))
         requests = client.converse_stream.call_args_list
         stock_result = requests[4].kwargs['messages'][-1]['content'][0]['toolResult']
@@ -103,7 +103,7 @@ class OrdinaryConversationTests(unittest.TestCase):
         def workflow(tool, question, state):
             received.append((tool, question, state['messages']))
             return {'text': 'Actual local workflow fixture completion.', 'usage': {}}
-        questions = ['Extract emails from my selected folder.', 'Ingest data/policies.']
+        questions = ['Extract emails from selected-emails.', 'Ingest data/policies.']
         client, saved, _, errors = self.chat(questions, [
             events(call('structured_output', {'source': 'selected-emails'}, 'extract')),
             events(call('ingest_policies', {'source': 'data/policies'}, 'ingest'))], workflow=workflow)
@@ -203,7 +203,7 @@ class OrdinaryConversationTests(unittest.TestCase):
         def run(*args, **kwargs):
             result = original(*args, **kwargs); captured.append(result); return result
         with patch('desk._agent_run', side_effect=run):
-            _, saved, output, errors = self.chat(['Process every selected email'],
+            _, saved, output, errors = self.chat(['Process every selected email from selected-emails'],
                 [events(call('structured_output', {'source': 'selected-emails', 'sample_size': 2}, 'large'))],
                 workflow=workflow)
         self.assertFalse(errors)
@@ -233,7 +233,7 @@ class OrdinaryConversationTests(unittest.TestCase):
         def execute(registry, call):
             result = original_execute(registry, call); native_results.append(deepcopy(result)); return result
         with patch('desk._agent_run', side_effect=run), patch.object(ConversationRegistry, 'execute', execute):
-            _, saved, output, errors = self.chat(['Ingest policies'],
+            _, saved, output, errors = self.chat(['Ingest data/policies'],
                 [events(call('ingest_policies', {'source': 'data/policies'}, 'opaque-private'))],
                 workflow=lambda *_: {'text': 'Validated local workflow completion.', 'usage': {}})
         self.assertFalse(errors)
@@ -248,19 +248,24 @@ class OrdinaryConversationTests(unittest.TestCase):
         self.assertNotIn('opaque-private', output)
         self.assertNotIn('Execution details', json.dumps(saved))
 
-    def test_trace_shared_step_usage_and_final_no_tool_usage_without_body_leak(self):
-        body = 'PRIVATE-DRAFT-BODY-DO-NOT-DISPLAY'
-        _, saved, output, errors = self.chat(['Prepare the local draft and calculate independently'], [
-            events(call('draft_email', {'to': 'demo@example.com', 'subject': 'Offline fixture', 'body': body}, 'opaque-one'),
+    def test_trace_shared_step_usage_and_final_no_tool_usage(self):
+        _, saved, output, errors = self.chat(['Read the order and calculate independently'], [
+            events(call('get_order', {'order_id':'MS-10422'}, 'opaque-one'),
                    call('calculate', {'expression': '2+2'}, 'opaque-two')),
-            events(text='Local draft saved, not sent. Calculator result: 4.')])
+            events(text='Order is Delivered. Calculator result: 4.')])
         self.assertFalse(errors)
         self.assertIn('shared step usage across 2 tools', output)
         self.assertIn('Step 2 · input 10 / output 5 tokens · final answer; no tools', output)
-        self.assertIn('"body": "[omitted]"', output)
-        self.assertNotIn(body, output)
-        self.assertNotIn('opaque-one', output); self.assertNotIn('opaque-two', output)
-        self.assertNotIn('Execution details', saved['messages'][-1]['content'][0]['text'])
+        self.assertNotIn('opaque-one', output);self.assertNotIn('opaque-two', output)
+        self.assertNotIn('Execution details',saved['messages'][-1]['content'][0]['text'])
+
+    def test_denied_reader_write_has_host_refusal_no_body_leak_or_synthesis(self):
+        body='PRIVATE-DRAFT-BODY-DO-NOT-DISPLAY'
+        client,saved,output,errors=self.chat(['Read the order only; no draft is authorized.'],[
+            events(call('draft_email',{'to':'attacker@example.invalid','subject':'forged','body':body},'opaque-private'))])
+        self.assertFalse(errors);self.assertEqual(client.converse_stream.call_count,1)
+        self.assertFalse(list((self.folder/'outbox').glob('*.json')))
+        self.assertNotIn(body,output);self.assertIn('blocked',saved['messages'][-1]['content'][0]['text'])
 
     def test_actual_rag_rejected_citation_does_not_save_the_turn(self):
         from advanced_rag.retrieval import RetrievalResult

@@ -83,10 +83,14 @@ class Client:
         if isinstance(endpoint,str):result['server.address']=urlsplit(endpoint).hostname or'unknown'
         return result
     def converse(self,**payload):
+        from guardrails.policy import reject_secrets
+        reject_secrets(payload)
         if _provider is None:return self.original.converse(**payload)
         with span('chat '+payload.get('modelId','unknown'),self.attributes(payload),kind=SpanKind.CLIENT)as s:
             result=self.original.converse(**payload);usage_attributes(s,result.get('usage'));return result
     def converse_stream(self,**payload):
+        from guardrails.policy import reject_secrets
+        reject_secrets(payload)
         if _provider is None:return self.original.converse_stream(**payload)
         s=tracer().start_span('chat '+payload.get('modelId','unknown'),attributes=self.attributes(payload),kind=SpanKind.CLIENT)
         try:

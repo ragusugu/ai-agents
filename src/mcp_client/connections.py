@@ -43,8 +43,10 @@ class Connections:
 
     async def _connect(self, alias, server, stack):
         if server.transport == 'stdio':
+            from guardrails.mcp import child_environment
+            safe_env=child_environment(server,self.log_directory/(alias+'-home'))
             params = StdioServerParameters(command=server.command, args=server.args,
-                cwd=server.cwd, env=server.env)
+                cwd=server.cwd, env=safe_env)
             self.log_directory.mkdir(parents=True, exist_ok=True)
             errlog = stack.enter_context((self.log_directory/(alias+'.log')).open('w', encoding='utf-8'))
             transport = stdio_client(params, errlog=errlog)

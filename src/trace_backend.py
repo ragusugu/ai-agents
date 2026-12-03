@@ -45,7 +45,7 @@ class TraceBackend:
                 for scope in resource.scope_spans:
                     for s in scope.spans:
                         attributes={a.key:redact(scalar(a.value))for a in s.attributes if a.key in ALLOWED}
-                        events=[{'name':redact(e.name),'at':e.time_unix_nano,'attributes':{a.key:redact(scalar(a.value))for a in e.attributes if a.key.startswith(('desk.','error.'))}}for e in s.events]
+                        events=[{'name':redact(e.name),'at':e.time_unix_nano,'attributes':{a.key:redact(scalar(a.value))for a in e.attributes if a.key in ALLOWED}}for e in s.events]
                         db.execute('INSERT OR REPLACE INTO spans VALUES(?,?,?,?,?,?,?,?,?)',(s.trace_id.hex(),s.span_id.hex(),s.parent_span_id.hex(),redact(s.name),s.start_time_unix_nano,s.end_time_unix_nano,s.status.code,json.dumps(attributes),json.dumps(events)))
                         self.received+=1
 
