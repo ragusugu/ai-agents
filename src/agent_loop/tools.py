@@ -55,7 +55,7 @@ class AgentBackends(Backends):
                         raise ValueError('fixture timestamp must include timezone')
             except (OSError, UnicodeError, ValueError, TypeError, KeyError, AttributeError) as exc:
                 raise DeskError('Invalid/unavailable C7 fixture; no fallback to canonical data and no source mutation.') from exc
-        self.outbox = Path(outbox) if outbox else ROOT/'outbox'
+        self.outbox = Path(outbox) if outbox else ROOT/'save'/'outbox'
         self.receipts = []
         self.uncertain_effects = []
         self.before_write = None

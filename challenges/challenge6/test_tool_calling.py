@@ -26,6 +26,7 @@ from tool_calling.backends import Backends, ToolError, calculate
 from tool_calling.contracts import CatalogInput, Filters, tool_config
 from tool_calling.registry import Registry
 from tool_calling.round_trip import run
+from agent_loop.tools import AgentBackends, AgentRegistry
 
 
 class Events(list):
@@ -397,28 +398,28 @@ class ApplicationTests(Offline):
 class NaturalChatTests(Offline):
     def chat(self, lines, streams):
         client=self.client(*streams)
-        registry=self.registry()
+        registry=AgentRegistry(backends=AgentBackends(),log_path=self.folder/'calls.jsonl')
         inputs=iter([*lines,'/save natural','/exit'])
         output,errors=io.StringIO(),io.StringIO()
-        with patch.object(ui,'enabled',return_value=False),patch('chat_commands.chat_reader',return_value=lambda _:next(inputs)),patch.object(desk,'make_client',return_value=client) as factory,patch('tool_calling.registry.Registry',return_value=registry),patch('session.SAVE_DIR',str(self.folder/'sessions')),contextlib.redirect_stdout(output),contextlib.redirect_stderr(errors):
+        with patch.object(ui,'enabled',return_value=False),patch('chat_commands.chat_reader',return_value=lambda _:next(inputs)),patch.object(desk,'make_client',return_value=client) as factory,patch('agent_loop.tools.AgentRegistry',return_value=registry),patch('session.SAVE_DIR',str(self.folder/'sessions')),contextlib.redirect_stdout(output),contextlib.redirect_stderr(errors):
             code,_=desk._dispatch_cli(['chat','--model','offline-sonnet'])
         saved=json.loads((self.folder/'sessions/natural.json').read_text(encoding='utf-8'))
-        factory.assert_called_once_with(single_attempt=True,purpose='chat')
+        factory.assert_called_once_with(single_attempt=True,purpose='chat',request_timeout=120)
         return client,registry,saved,output.getvalue(),errors.getvalue()
 
     def test_plain_order_tool_request_no_flag_real_database(self):
         client,registry,saved,output,errors=self.chat(['Use the order tool to find MS-10422 status'],[events(call()),events(text='Database: MS-10422 is Delivered.')])
-        self.assertEqual(registry.records[1]['result']['data']['order']['status'],'Delivered')
+        self.assertEqual(client.converse_stream.call_args_list[1].kwargs['messages'][-1]['content'][0]['toolResult']['content'][0]['json']['data']['order']['status'],'Delivered')
         self.assertEqual(len(saved['messages']),2)
         self.assertEqual(saved['messages'][0]['content'][0]['text'],'Use the order tool to find MS-10422 status')
         self.assertEqual(client.converse_stream.call_count,2)
         self.assertTrue(all(c.kwargs['modelId']=='offline-sonnet' for c in client.converse_stream.call_args_list))
-        self.assertEqual(len(client.converse_stream.call_args_list[0].kwargs['toolConfig']['tools']),8)
+        self.assertEqual(len(client.converse_stream.call_args_list[0].kwargs['toolConfig']['tools']),10)
         self.assertNotIn('toolUse',json.dumps(saved));self.assertFalse(errors)
 
     def test_discount_natural_question_actual_calculator(self):
-        _,registry,saved,_,_=self.chat(['What is a 12% discount on 340 units at 1875?'],[events(call('calculate',{'expression':'340*1875*(1-12/100)'})),events(text='Calculator total: 561000.00.')])
-        self.assertEqual(registry.records[1]['result']['data']['result'],'561000.00')
+        client,registry,saved,_,_=self.chat(['What is a 12% discount on 340 units at 1875?'],[events(call('calculate',{'expression':'340*1875*(1-12/100)'})),events(text='Calculator total: 561000.00.')])
+        self.assertEqual(client.converse_stream.call_args_list[1].kwargs['messages'][-1]['content'][0]['toolResult']['content'][0]['json']['data']['result'],'561000.00')
         self.assertIn('561000.00',saved['messages'][-1]['content'][0]['text'])
 
     def test_unknown_order_real_error_returned_to_model(self):
@@ -441,12 +442,12 @@ class NaturalChatTests(Offline):
     def test_casual_chat_one_request_zero_tool_execution(self):
         client,registry,saved,_,_=self.chat(['Hello!'],[events(text='Hello. How can I help?')])
         self.assertEqual(client.converse_stream.call_count,1)
-        self.assertFalse(registry.records);self.assertFalse(registry.log_path.exists())
+        self.assertFalse(any(row['event']=='requested' for row in registry.records))
         self.assertEqual(len(saved['messages']),2)
 
     def test_plain_invalid_arguments_are_structured_errors(self):
         client,registry,saved,_,_=self.chat(['Find an order'],[events(call(value={'order_id':'invalid'})),events(text='Please provide an order ID such as MS-10422.')])
-        self.assertEqual(registry.records[1]['result']['error']['code'],'invalid_arguments')
+        self.assertEqual(client.converse_stream.call_args_list[1].kwargs['messages'][-1]['content'][0]['toolResult']['content'][0]['json']['error']['code'],'invalid_arguments')
         self.assertEqual(len(saved['messages']),2)
 
     def test_plain_failed_citation_not_saved(self):
@@ -469,17 +470,19 @@ class NaturalChatTests(Offline):
         self.assertFalse(saved['messages']);self.assertIn('interrupted',errors)
         self.assertTrue(stream.closed)
 
-    def test_second_batch_in_plain_chat_blocked(self):
-        _,registry,saved,_,errors=self.chat(['Check order then something dependent'],[events(call()),events(call('check_stock',{'sku':'MS-VLV-0200'},'dependent'))])
-        self.assertFalse(saved['messages']);self.assertIn('No second batch',errors)
-        self.assertEqual(registry.records[-1]['event'],'blocked_second_round')
+    def test_second_batch_in_plain_chat_uses_the_bounded_agent(self):
+        client,registry,saved,_,errors=self.chat(['Check order then something dependent'],[
+            events(call()),events(call('check_stock',{'sku':'MS-VLV-0200'},'dependent')),events(text='Delivered; stock 1873.')])
+        self.assertEqual(len(saved['messages']),2);self.assertFalse(errors)
+        self.assertEqual(client.converse_stream.call_count,3)
+        self.assertEqual([r['tool'] for r in registry.records if r['event']=='requested'],['get_order','check_stock'])
 
     def test_ingest_selection_keeps_existing_workflow_dispatch(self):
         client=self.client(events(call('ingest_policies',{'source':'data/policies'},'ingest-1')))
         inputs=iter(['Please ingest my policy folder','/exit'])
-        with patch.object(ui,'enabled',return_value=False),patch('chat_commands.chat_reader',return_value=lambda _:next(inputs)),patch.object(desk,'make_client',return_value=client),patch.object(desk,'_run_chat_skill') as workflow,contextlib.redirect_stdout(io.StringIO()):
+        with patch.object(ui,'enabled',return_value=False),patch('chat_commands.chat_reader',return_value=lambda _:next(inputs)),patch.object(desk,'make_client',return_value=client),patch.object(desk,'_execute_chat_workflow',return_value={'text':'Policy ingest fixture completed.','usage':{}}) as workflow,contextlib.redirect_stdout(io.StringIO()):
             desk.cmd_chat(desk.build_parser().parse_args(['chat','--model','offline-sonnet']))
-        self.assertEqual(workflow.call_args.args[0][0]['name'],'ingest_policies')
+        self.assertEqual(workflow.call_args.args[0]['name'],'ingest_policies')
         self.assertEqual(client.converse_stream.call_count,1)
 
 

@@ -304,7 +304,7 @@ class RetryTests(unittest.TestCase):
             with patch("chat_commands.chat_reader", return_value=lambda _: next(lines)), \
                  patch.object(desk, "make_client", return_value=client), \
                  patch.object(session, "SAVE_DIR", folder):
-                desk.cmd_chat(SimpleNamespace(model="fixture-model", temperature=None))
+                desk.cmd_chat(desk.build_parser().parse_args(["chat", "--model", "fixture-model"]))
             return json.loads((Path(folder) / "retry-fixture.json").read_text(encoding="utf-8"))
 
     def test_plain_chat_failure_requires_new_turn_before_accepted_exchange(self):

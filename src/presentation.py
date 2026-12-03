@@ -291,19 +291,75 @@ def batch_progress():
         yield update
 
 
+def tool_label(name):
+    names = {'get_order': 'Order lookup', 'search_catalog': 'Catalog search',
+             'check_stock': 'Stock check', 'calculate': 'Calculator',
+             'search_policies': 'Policy search', 'list_orders': 'Order list',
+             'draft_email': 'Email draft', 'todo_list': 'Task list',
+             'get_public_repository': 'GitHub repository lookup',
+             'structured_output': 'Structured output', 'ingest_policies': 'Policy ingest',
+             'answer_documents': 'Document answer'}
+    server, separator, remote = str(name or '').rpartition('__')
+    value = remote if separator else str(name or '')
+    label = names.get(value, value.replace('_', ' ').capitalize() or 'Unavailable tool')
+    return label+f" ({server.replace('_', ' ')})" if separator else label
+
+
+def conversation_trace(result):
+    """Actual step usage and bounded argument previews, never saved as chat text."""
+    if not result or not result.get('model_steps'):
+        return
+    lines = []
+    if result.get('carried_workflow_requests') or any(record.get('historical') for record in result['model_steps']):
+        lines.append(f"Session SDK requests {result.get('provider_requests', 0)}; new this invocation {result.get('new_provider_requests', 0)}; recovered historical workflow requests {result.get('carried_workflow_requests', 0)}")
+    operations = result.get('operations', [])
+    for record in result['model_steps']:
+        step = record['step']
+        usage = record.get('usage')
+        label = f"Step {step}"
+        if record.get('historical'): label = 'Earlier '+label.lower()
+        if record.get('workflow_request'):
+            label += f" · workflow request {record['workflow_request']}"
+        counts = (f"input {usage['inputTokens']} / output {usage['outputTokens']} tokens"
+                  if usage is not None and {'inputTokens', 'outputTokens'} <= usage.keys()
+                  else 'token usage unavailable')
+        if usage and (usage.get('cacheReadInputTokens') or usage.get('cacheWriteInputTokens')):
+            counts += f" · cache read {usage.get('cacheReadInputTokens', 0)} / write {usage.get('cacheWriteInputTokens', 0)}"
+        selected = [operation for operation in operations if operation['step'] == step]
+        if record.get('workflow_request'):
+            lines.append(f"{label} · {counts}")
+            continue
+        suffix = (f"shared step usage across {len(selected)} tools" if len(selected) > 1 else
+                  'final answer; no tools' if record.get('stop') == 'end_turn' else
+                  'no tool executed' if not selected else 'step usage')
+        lines.append(f"{label} · {counts} · {suffix}")
+        for operation in selected:
+            size = operation.get('original_result_bytes', operation.get('result_bytes'))
+            returned = f"native JSON result {size} B" if size is not None else 'native result unavailable'
+            if operation.get('original_result_bytes') is not None:
+                returned += f"; replay {operation['result_bytes']} B"
+            status = 'Reused' if operation.get('reused') else {
+                'success': 'Completed', 'error': 'Failed', 'interrupted': 'Interrupted',
+                'unconfirmed': 'Completion not confirmed'}.get(operation['status'], operation['status'])
+            if record.get('historical') and not operation.get('historical') and not operation.get('reused'):
+                status += ' now'
+            lines.append(f"  {tool_label(operation['tool'])} · {status} · {returned}")
+            if operation.get('arguments'):
+                lines.append('    Arguments: '+operation['arguments'])
+    if enabled():
+        console().print(card(text('\n'.join(lines)), 'Execution details', padding=(0, 1), border='#2b3b49'))
+    else:
+        print('Execution details:\n'+'\n'.join(lines), flush=True)
+
+
 def progress_event(event):
     """Show a real phase/batch event immediately; no invented percentages."""
     if event.get('kind') in {'tool_call', 'tool_result'} and event.get('status'):
-        names = {'get_order': 'Order lookup', 'search_catalog': 'Catalog search',
-                 'check_stock': 'Stock check', 'calculate': 'Calculator',
-                 'search_policies': 'Policy search', 'list_orders': 'Order list',
-                 'draft_email': 'Email draft', 'todo_list': 'Task list',
-                 'get_public_repository': 'GitHub repository lookup'}
         states = {'running': 'Running', 'completed': 'Completed', 'failed': 'Failed',
                   'interrupted': 'Interrupted', 'unconfirmed': 'Completion not confirmed',
                   'reused': 'Reused recorded result'}
         status = event['status']
-        label = names.get(event.get('tool'), 'Unavailable tool')
+        label = tool_label(event.get('tool'))
         detail = str(event.get('error_code') or '').replace('_', ' ')
         message = f"Tool · {label} · {states.get(status, 'Unknown state')}"
         if status == 'failed' and detail:

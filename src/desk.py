@@ -291,6 +291,12 @@ def _agent_run(question, args, *, client, model, history, emit, progress=None):
     if getattr(args, 'agent_todo', False):
         from agent_loop.todo_experiment import enable_todo
         enable_todo(registry)
+    context = getattr(args, '_conversation_context', None)
+    if context is not None:
+        from conversation_runtime import ConversationRegistry
+        registry = ConversationRegistry(registry, question=question,
+            execute=lambda call: _execute_chat_workflow(call, question, context),
+            terminal=not bool(getattr(args, 'harness_config', None)))
     model_fields = None
     if getattr(args, 'agent_thinking', 'provider-default') == 'compact':
         if 'anthropic.claude-sonnet-5-5' in model:
@@ -469,21 +475,7 @@ def handle_command(line, state):
 
 def cmd_chat(args):
     from chat_commands import chat_reader, command_catalog
-    from skill_tools import tool_config as skill_tool_config
-    from tool_calling.contracts import tool_config as business_tool_config
     from tool_calling.registry import Registry
-    from tool_calling.round_trip import run as complete_tool_round, PROMPT as BUSINESS_PROMPT
-    configuration = {'tools': skill_tool_config()['tools'] + business_tool_config()['tools']}
-    system_prompt = CHAT_SYSTEM_PROMPT + '\n' + BUSINESS_PROMPT + (
-        '\nFor ordinary conversation, answer normally without tools. For an order, stock, catalog, '
-        'calculation question, choose the relevant native business tool(s); the user needs no '
-        'slash command or option. Do not call every tool. The one-skill-per-turn rule applies to '
-        'structured_output, ingest_policies and answer_documents; business tools may form an independent batch. '
-        'For policy-only questions and their follow-ups, use answer_documents. For catalog, stock, '
-        'order and arithmetic questions, the available business tools take precedence over the earlier '
-        'document-only catalog rule. Mixed business/policy requests may use search_policies in the business batch. '
-        'Do not combine a skill workflow with business tools in the same batch.'
-    )
     model = get_model(args.model, purpose="chat")
     if not model:
         raise DeskError(
@@ -491,8 +483,7 @@ def cmd_chat(args):
             "Please specify it in your .env file or pass --model."
         )
     max_tokens = int(os.environ.get("DESK_MAX_TOKENS", DEFAULT_CHAT_MAX_TOKENS))
-    agent_mode = getattr(args, 'agent', False)
-    agent_limits = _agent_limits(args, model) if agent_mode else None
+    agent_limits = _agent_limits(args, model)
     history_limit = int(os.environ.get("DESK_HISTORY_TOKENS", MAX_HISTORY_TOKENS))
     client = None  # Local slash commands do not need AWS access.
     # Everything the chat remembers lives here; /save and /load read and write it.
@@ -551,10 +542,10 @@ def cmd_chat(args):
             registry = None
             received = False
             line_open = False
+            result = None
             try:
                 if client is None:
-                    client = (make_client(single_attempt=True, purpose='chat', request_timeout=min(120, agent_limits.seconds))
-                              if agent_mode else make_client(single_attempt=True, purpose="chat"))
+                    client = make_client(single_attempt=True, purpose='chat', request_timeout=min(120, agent_limits.seconds))
                 with ui.assistant_stream(notice='Conversation draft · tool results and citations checked before saving.') as display:
                     def emit(value):
                         nonlocal received, line_open
@@ -573,40 +564,30 @@ def cmd_chat(args):
                                 line_open = False
                             ui.progress_event(event)
                     started = time.perf_counter()
-                    if agent_mode:
-                        from agent_loop.engine import partial_text
-                        result = _agent_run(user_input, args, client=client, model=model, history=messages[:-1], emit=emit, progress=activity)
-                        if not result['accepted']:
-                            if display is not None: display.failure_notice = partial_text(result)
-                            raise DeskError(partial_text(result))
-                        text, usage = result['text'], result['usage']
-                        attempts, stop = result['provider_requests'], 'end_turn'
-                        for receipt in result.get('draft_receipts', []):
-                            ui.message(f"Local draft {receipt['draft_id']} · sent=false · {receipt['file']}", title='Verified local receipt')
-                    else:
-                        first = stream_tool_turn(client, model, deepcopy(messages), max_tokens, system_prompt,
-                            tool_config=configuration, temperature=args.temperature, on_text=emit)
-                        tool_uses = [b['toolUse'] for b in first['message']['content'] if 'toolUse' in b]
-                        skill_only = bool(tool_uses) and all(c['name'] in {'structured_output','ingest_policies','answer_documents'} for c in tool_uses)
-                        usage, attempts, stop = first['usage'], 1, first['stop']
-                        text = ''.join(b['text'] for b in first['message']['content'] if 'text' in b)
-                        if not skill_only:
-                            registry = Registry()
-                            result = complete_tool_round(user_input, client=client, model=model,
-                                registry=registry, history=messages[:-1], selection=first,
-                                configuration=configuration, system_prompt=system_prompt,
-                                max_tokens=max_tokens, temperature=args.temperature,
-                                on_text=emit, progress=activity)
-                            text, usage = result['text'], result['usage']
-                            attempts, stop = result['provider_requests'], 'end_turn'
-                            tool_uses = []
+                    from agent_loop.engine import partial_text
+                    args._conversation_context = dict(state, messages=deepcopy(messages[:-1]))
+                    try:
+                        result = _agent_run(user_input, args, client=client, model=model,
+                            history=messages[:-1], emit=emit, progress=activity)
+                    finally:
+                        del args._conversation_context
+                    if not result['accepted']:
+                        if display is not None: display.failure_notice = partial_text(result)
+                        raise DeskError(partial_text(result))
+                    text, usage = result['text'], result['usage']
+                    attempts, stop = result['provider_requests'], 'end_turn'
+                    if display is not None and result.get('workflow_displayed'):
+                        display.discard = True
+                    for receipt in result.get('draft_receipts', []):
+                        ui.message(f"Local draft {receipt['draft_id']} · sent=false · {receipt['file']}", title='Verified local receipt')
                     latency, first_token = time.perf_counter()-started, None
                     if display is not None:
-                        display.discard = bool(tool_uses)
+                        display.discard = display.discard or bool(tool_uses)
                         display.stats = response_stats(usage, latency=latency, first_token=first_token, attempts=attempts, state=state)
                         display.stats.update(context_tokens=_estimate_tokens(messages), context_limit=history_limit)
                     if not tool_uses and (not text or stop != "end_turn"):
                         raise DeskError("Response empty or incomplete; displayed draft was not saved.")
+                ui.conversation_trace(result)
             except (DeskError, KeyboardInterrupt) as err:
                 if registry is None and getattr(err, 'tool_requests', None):
                     registry = Registry()
@@ -623,6 +604,7 @@ def cmd_chat(args):
                     ui.message(str(err), title="Desk · Couldn't complete", error=True)
                 else:
                     print(f"desk: {err}", file=sys.stderr)
+                ui.conversation_trace(result)
                 messages[:] = prior_messages
                 continue
 
@@ -657,6 +639,40 @@ def cmd_chat(args):
                     + (f" | attempts: {attempts}" if attempts > 1 else "")
                 )
             print()
+
+
+def _execute_chat_workflow(tool, user_input, state):
+    """Retain workflow controls and account every observed nested SDK attempt."""
+    from skill_tools import workflow_argv
+    from advanced_rag.conversation import WORKFLOWS, dispatch
+    from telemetry import capture_requests
+    turn = current_turn()
+    before_usage = dict(turn.usage) if turn is not None else {}
+    before_attempts = turn.attempts if turn is not None else 0
+    with capture_requests() as requests:
+        def accounting():
+            return dict(usage={key: turn.usage.get(key, 0)-before_usage.get(key, 0) for key in turn.usage},
+                        provider_requests=turn.attempts-before_attempts,
+                        usage_incomplete=turn.usage_incomplete, requests=list(requests),
+                        model=get_model() if turn.attempts > before_attempts else None) if turn is not None else {}
+        try:
+            if tool.get('name') in WORKFLOWS:
+                result = dispatch(tool, user_input, state, sys.modules[__name__])
+            else:
+                argv = workflow_argv(tool)
+                _chat_notice(f"I'll run {argv[0]} on {argv[1]}.", f"Using {argv[0]} on {argv[1]}.")
+                with ui.conversation(state, user_input):
+                    code, result = _dispatch_cli(argv, raise_errors=True)
+                if code or not isinstance(result, dict):
+                    raise DeskError('The workflow did not complete; draft not saved.')
+                summary = (result['text'] if result.get('command') == 'ingest' else
+                           _format_structured_session_note(result['workflow'], result['args'],
+                               max_chars=max(_session_history_limit(state)*2, 16000)))
+                result = dict(result, text=summary)
+        except (Exception, KeyboardInterrupt) as exc:
+            exc.workflow_accounting = accounting()
+            raise
+        return {**result, 'displayed': True, **accounting()}
 
 
 def _run_chat_skill(tool_uses, user_input, state, *, usage=None, routing=None):

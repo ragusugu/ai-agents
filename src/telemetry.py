@@ -6,6 +6,17 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 
 _turn = ContextVar("desk_turn_metrics", default=None)
+_request_capture = ContextVar("desk_request_capture", default=None)
+
+
+@contextmanager
+def capture_requests():
+    records = []
+    token = _request_capture.set(records)
+    try:
+        yield records
+    finally:
+        _request_capture.reset(token)
 
 USAGE_KEYS = ("inputTokens", "outputTokens", "cacheReadInputTokens", "cacheWriteInputTokens")
 
@@ -76,6 +87,9 @@ def conversation_turn(state=None, model=None):
 
 
 def note_response(usage, *, started=None, first_token=None, attempts=1):
+    captured = _request_capture.get()
+    if captured is not None:
+        captured.append({'usage': dict(usage), 'attempts': attempts})
     turn = current_turn()
     if turn is not None:
         turn.usage = combine_usage(turn.usage, usage)
@@ -85,6 +99,9 @@ def note_response(usage, *, started=None, first_token=None, attempts=1):
 
 
 def note_failure(attempts):
+    captured = _request_capture.get()
+    if captured is not None:
+        captured.append({'usage': None, 'attempts': attempts})
     turn = current_turn()
     if turn is not None:
         turn.attempts += attempts
