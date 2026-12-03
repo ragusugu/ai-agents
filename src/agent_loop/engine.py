@@ -7,7 +7,7 @@ import time
 from model import DeskError, stream_tool_turn
 from telemetry import combine_usage
 from native_tools import checked_calls
-from tool_calling.activity import execute_with_progress
+from tool_calling.activity import argument_preview, execute_with_progress
 from .limits import Limits, price_charge, usage_charge
 
 PROMPT = """You are Desk, a bounded multi-step assistant. Answer the original question
@@ -53,18 +53,54 @@ def run(question, *, client, model, limits, registry=None, history=None,
     unknown_usage = False
     accepted, final_text, reason, status = False, '', None, 'stopped'
 
+    workflow_invocations = 0
+    new_native_invocations = new_workflow_invocations = carried_workflow_invocations = 0
+    accounted_workflows = set()
+    unknown_workflow_cost = False
+    model_steps = []
+    def charge_workflow(value, *, historical=False):
+        nonlocal usage, tokens, cost, sdk_invocations, workflow_invocations, unknown_usage
+        nonlocal new_workflow_invocations, carried_workflow_invocations
+        nonlocal unknown_workflow_cost
+        if not value: return
+        identity = value.get('execution_id')
+        if identity and identity in accounted_workflows: return
+        if identity: accounted_workflows.add(identity)
+        reported = value.get('usage') or {}
+        count = value.get('provider_requests') or 0
+        usage = combine_usage(usage, reported)
+        if reported: tokens += usage_charge(reported)
+        if limits.prices and reported:
+            if value.get('model') == model:
+                cost += price_charge(reported, limits.prices)
+            elif count:
+                unknown_workflow_cost = True
+        sdk_invocations += count
+        workflow_invocations += count
+        if historical: carried_workflow_invocations += count
+        else: new_workflow_invocations += count
+        for index, request in enumerate(value.get('requests') or [], 1):
+            model_steps.append({'step': steps, 'workflow_request': index, 'historical': historical, **request})
+        unknown_usage = unknown_usage or bool(value.get('usage_incomplete'))
+        registry.record({'event': 'workflow_accounting', 'provider_requests': count,
+                         'raw_usage': reported, 'usage_incomplete': bool(value.get('usage_incomplete')),
+                         'execution_id': identity, 'historical': historical})
+
     def boundary():
+        if unknown_workflow_cost: raise StopRun('workflow_cost_unpriced_for_selected_model')
+        if unknown_usage: raise StopRun('workflow_usage_unknown')
         if clock() >= deadline: raise StopRun('wall_clock_timeout')
         if tokens >= limits.token_budget: raise StopRun('token_checkpoint')
         if limits.cost_budget is not None and cost >= limits.cost_budget: raise StopRun('cost_checkpoint')
         registry.boundary()
 
     def sdk_started():
-        nonlocal sdk_invocations
+        nonlocal sdk_invocations, new_native_invocations
         # A reserved step whose transport deadline expires before invocation
         # remains charged as an attempt, but is not mislabeled an SDK request.
         registry.record({'event': 'sdk_invocation', 'step': steps, 'sdk_invocation': sdk_invocations+1})
         sdk_invocations += 1
+        new_native_invocations += 1
 
     try:
         registry.prepare(boundary, deadline)
@@ -94,6 +130,7 @@ def run(question, *, client, model, limits, registry=None, history=None,
                        if transport is stream_tool_turn else {}))
             except (DeskError, KeyboardInterrupt) as exc:
                 failed_usage = getattr(exc, 'response_usage', None)
+                model_steps.append({'step': steps, 'usage': failed_usage, 'stop': 'failed'})
                 try:
                     tokens += usage_charge(failed_usage)
                     usage = combine_usage(usage, failed_usage)
@@ -118,6 +155,7 @@ def run(question, *, client, model, limits, registry=None, history=None,
             registry.record({'event': 'response', 'step': steps, 'raw_usage': response['usage'],
                              'reported_tokens_after': tokens, 'estimated_cost_usd': str(cost) if limits.prices else None,
                              'stop': response.get('stop')})
+            model_steps.append({'step': steps, 'usage': deepcopy(response['usage']), 'stop': response.get('stop')})
             if response['usage']['outputTokens'] > limits.output_tokens: raise DeskError('Provider exceeded reserved output limit.')
             # Record every emitted native call, including calls stopped before
             # execution. AgentRegistry hashes long/draft arguments safely.
@@ -137,6 +175,7 @@ def run(question, *, client, model, limits, registry=None, history=None,
                 pending = [{'call_id': c['toolUseId'], 'tool': c['name']} for c in calls]
                 raise StopRun('wall_clock_timeout' if clock() >= deadline else ('token_checkpoint' if tokens > limits.token_budget else 'cost_checkpoint'))
             registry.boundary()
+            if hasattr(registry, 'select_calls'): registry.select_calls(calls)
             if not calls:
                 final_text = ''.join(b['text'] for b in response['message']['content'] if 'text' in b).strip()
                 if not final_text: raise DeskError('Empty agent final answer; no successful turn saved.')
@@ -158,20 +197,49 @@ def run(question, *, client, model, limits, registry=None, history=None,
                                      'repeat': repeats[key], 'message': 'Same snapshot/content; backend not executed again.'})
                     if progress: progress({'kind': 'tool_result', 'tool': call['name'], 'call_id': call['toolUseId'], 'status': 'reused'})
                 else:
-                    result = execute_with_progress(registry, call, progress)
+                    try:
+                        result = execute_with_progress(registry, call, progress)
+                    except (Exception, KeyboardInterrupt) as exc:
+                        failed = getattr(exc, 'workflow_accounting', None)
+                        if not failed and hasattr(registry, 'failed_workflow_accounting'):
+                            failed = registry.failed_workflow_accounting(call)
+                        charge_workflow(failed)
+                        operations.append({'step': steps, 'call_id': call['toolUseId'], 'tool': call['name'],
+                            'status': 'interrupted' if isinstance(exc, KeyboardInterrupt) else 'unconfirmed',
+                            'arguments': argument_preview(call['input']), 'result_bytes': None, 'reused': False})
+                        raise
                     cache[key] = deepcopy(result)
+                if hasattr(registry, 'take_workflow_accounting'):
+                    charge_workflow(registry.take_workflow_accounting(call, result),
+                                    historical=bool(getattr(registry, 'last_execution_reused', False)))
+                size = len(json.dumps(result, ensure_ascii=False, allow_nan=False).encode('utf-8'))
+                terminal = registry.terminal_result() if hasattr(registry, 'terminal_result') else None
+                if terminal is not None:
+                    operations.append({'step': steps, 'call_id': call['toolUseId'], 'tool': call['name'],
+                                       'status': 'success', 'reused': False, 'result_bytes': size,
+                                       'arguments': argument_preview(call['input'])})
+                    pending.clear()
+                    boundary()
+                    registry.validate_final(terminal['text'])
+                    if on_text and not terminal.get('displayed'): on_text(terminal['text'])
+                    final_text = terminal['text']
+                    accepted, status, reason = True, 'completed', 'workflow_completed'
+                    pending.clear()
+                    break
                 data = result['toolResult']['content'][0]['json']
                 fatal = registry.observe(call, result)
                 size = len(json.dumps(result, ensure_ascii=False, allow_nan=False).encode('utf-8'))
                 operations.append({'step': steps, 'call_id': call['toolUseId'], 'tool': call['name'],
                                    'status': 'success' if data['ok'] else 'error', 'result_bytes': size,
-                                   'reused': repeats[key] > 1})
+                                   'arguments': argument_preview(call['input']),
+                                   'reused': repeats[key] > 1 or bool(getattr(registry, 'last_execution_reused', False))})
                 pending.pop(0)
                 if fatal:
                     raise StopRun(fatal)
                 if size > 64000: raise StopRun('tool_result_payload_limit')
                 results.append(result)
                 boundary()
+            if reason == 'workflow_completed': break
             messages.extend([response['message'], {'role': 'user', 'content': results}])
     except StopRun as exc:
         reason = str(exc)
@@ -181,9 +249,17 @@ def run(question, *, client, model, limits, registry=None, history=None,
         status, reason = 'failed', str(exc)
     result = {'command': 'ask', 'mode': 'agent', 'question': question, 'accepted': accepted,
               'status': status, 'stop_reason': reason, 'text': final_text if accepted else '',
+              'workflow_completed': reason == 'workflow_completed',
+              'workflow_displayed': bool(reason == 'workflow_completed' and terminal.get('displayed')),
               'usage': usage, 'usage_incomplete': unknown_usage, 'provider_requests': sdk_invocations,
-              'model_attempts_reserved': steps,
-              'reported_token_charge': tokens, 'cost_checkpoint_usd': str(cost) if limits.prices else None,
+              'workflow_provider_requests': workflow_invocations,
+              'new_provider_requests': new_native_invocations+new_workflow_invocations,
+              'carried_workflow_requests': carried_workflow_invocations,
+              'accounted_workflows': sorted(accounted_workflows),
+              'workflow_receipt': registry.completion_receipt() if hasattr(registry, 'completion_receipt') else None,
+              'model_attempts_reserved': steps, 'model_steps': model_steps,
+              'reported_token_charge': tokens, 'cost_checkpoint_usd': str(cost) if limits.prices and not unknown_workflow_cost else None,
+              'cost_usage_incomplete': unknown_workflow_cost,
               'elapsed_s': max(0, clock()-start), 'operations': operations, 'pending': pending,
               'draft_receipts': deepcopy(registry.receipts), 'trace': str(registry.log_path),
               'uncertain_effects': deepcopy(registry.uncertain_effects),
@@ -202,5 +278,6 @@ def partial_text(result):
             f"pending {len(result['pending'])}; model requests {result['provider_requests']}. "
             f"Tool receipts: {json.dumps(result['draft_receipts'], ensure_ascii=False)}. "
             f"Uncertain effects: {json.dumps(result['uncertain_effects'], ensure_ascii=False)}. "
+            + ('Workflow returned validated output; its local completion receipt is retained. ' if result.get('workflow_receipt') else '')+
             'Displayed draft rejected and not saved as a successful conversation turn. '
             f"Trace: {result['trace']}")

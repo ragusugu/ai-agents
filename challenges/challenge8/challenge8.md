@@ -165,3 +165,20 @@ capability, and presentation tests check readable MCP labels without call IDs.
 No paid/provider check, external fetch, account/configuration change or new live
 acceptance claim was made. The prior C6 live catalog-limit omissions and lack of
 live runtime invalid-argument execution remain documented without rerun.
+
+## Ordinary-conversation integration - 3 December 2026
+
+Merged C7 `dba29a3`. Ordinary chat now combines dynamically discovered MCP tools
+with the three inherited workflow capabilities, without requiring `--agent`.
+Explicit agent/ask and standalone workflows remain available. The legacy adapter
+is applied before the conversation wrapper; the generic engine retains C8's
+provider-neutral validation, discovery, native replay and connection cleanup.
+The implicit local draft destination is `save/outbox/`; explicit paths remain
+overrides and historical drafts/receipts were not moved.
+
+**204 offline checks passed**: C6 56, C7 52, C8 18, shared 58, C3 completion 7
+and C3 skills 13. The two added C8 checks exercise ordinary chat with real local
+MCP transport and scripted provider responses, and Meridian's default/custom
+outbox plus idempotent receipt. SDK factories were blocked. No provider call was
+made. [Actual suite results](evidence/unified-conversation-final-20261203/summary.json).
+Prior live results are historical evidence, not validation of this changed code.

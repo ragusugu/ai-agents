@@ -115,3 +115,17 @@ Optional experiment ownership: `src/agent_loop/github_experiment.py` supplies on
 Existing `data/` and `.desk/` ignores preserve test data/models/logs. Narrow new `/challenges/challenge7/evidence/` and `/outbox/` ignores keep generated captures/ledgers/drafts local; source/tests/docs remain visible. Ignoring is not deletion. No credentials, canonical data, downloaded caches or raw provider evidence should be staged. A scoped local commit was requested after successful final review; generated artifacts/unrelated files must stay excluded. Push was not requested.
 
 **Current status:** core source requirements and configured real-provider acceptance checks are complete for the labelled equivalent task; optional comparison and actual bounded Break It record are saved. Explicit compact thinking was required for the measured Sonnet full task; provider-default full-task acceptance is not claimed. All source/draft/data/ledger limits remain visible. Final review passed; this is the authorized local-commit scope, with the resulting Git identity reported separately. No more live requests/new approval are needed for this measured scope. No push.
+
+
+## Ordinary conversation follow-up - 3 December 2026
+
+The separately authorized follow-up adds a conversation registry around the
+selected engine capabilities, preserving standalone commands and workflow source/
+validation/batch contracts. Natural selection chooses the workflow or dependent
+business loop without an extra selector request. New drafts default to
+save/outbox. Readable trace and nested accounting remain separate from canonical
+assistant text. Actual changed-code checks, limitations, retained failures and
+live proposal belong in [challenge7.md](challenge7.md), not duplicated here.
+After focused validation, publish ch07 and integrate/check/publish ch08, ch09 and
+ch10 in order, retaining dynamic MCP/context/policy/journal boundaries. No new
+provider execution or reuse of old live allowances is authorized by this plan.

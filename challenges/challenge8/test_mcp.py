@@ -400,6 +400,49 @@ class MCPTests(unittest.TestCase):
         for name in ['search_policies', 'draft_email', 'get_order', 'check_stock', 'AgentBackends', 'policy_chunks']:
             self.assertNotIn(name, source)
 
+    def test_ordinary_chat_keeps_dynamic_mcp_tools_and_natural_workflows(self):
+        import contextlib
+        import io
+        from unittest.mock import Mock
+        from challenges.challenge6.test_tool_calling import events, call
+        import desk
+        with Connections(config_for_stdio(synthetic=True, aliases=('first',))) as connections:
+            client = Mock()
+            client.converse_stream.side_effect = [
+                {'stream': events(call('first__probe_1', {'value': 'ordinary chat'}, 'private-native'))},
+                {'stream': events(text='Returned the actual synthetic server identity.')},
+            ]
+            args = desk.build_parser().parse_args(['chat', '--model', 'offline', '--mcp-config', 'configured-by-fixture'])
+            self.assertFalse(args.agent)
+            args._mcp_connections = connections
+            inputs = iter(['Use the discovered capability.', '/exit'])
+            output = io.StringIO()
+            with patch('desk.make_client', return_value=client), \
+                 patch('chat_commands.chat_reader', return_value=lambda _: next(inputs)), \
+                 patch('presentation.enabled', return_value=False), contextlib.redirect_stdout(output):
+                desk.cmd_chat(args)
+            names = {item['toolSpec']['name'] for item in client.converse_stream.call_args_list[0].kwargs['toolConfig']['tools']}
+            self.assertIn('first__probe_1', names)
+            self.assertTrue({'answer_documents', 'ingest_policies', 'structured_output'} <= names)
+            self.assertNotIn('get_order', names)  # No hardcoded C7 business registry replaces discovery.
+            self.assertEqual(client.converse_stream.call_count, 2)
+            self.assertIn('Probe 1 (first)', output.getvalue())
+            self.assertNotIn('private-native', output.getvalue())
+
+    def test_mcp_default_save_outbox_and_explicit_override(self):
+        default_root = self.folder/'default-draft-root'
+        args = {'to': 'fixture@example.com', 'subject': 'Offline MCP path check', 'body': 'Local offline fixture.'}
+        with patch('agent_loop.tools.ROOT', default_root):
+            value, _ = MeridianService().call('draft_email', args)
+        self.assertTrue(value['ok'], value)
+        self.assertTrue((default_root/'save'/'outbox'/value['data']['file']).is_file())
+        custom = self.folder/'explicit-custom-outbox'
+        first, _ = MeridianService(outbox=custom).call('draft_email', args)
+        second, _ = MeridianService(outbox=custom).call('draft_email', args)
+        self.assertTrue(first['ok']); self.assertTrue(second['data']['reused'])
+        self.assertTrue((custom/first['data']['file']).is_file())
+        self.assertFalse(first['data']['sent'])
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)
