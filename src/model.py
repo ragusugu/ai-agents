@@ -42,6 +42,10 @@ class StructuredRequestError(DeskError):
 
 
 def make_client(*, single_attempt=False, purpose="task", account=None, request_timeout=None):
+    from provider_context import factory
+    scoped=factory.get()
+    if scoped is not None:return scoped(purpose=purpose)
+    if os.environ.get("DESK_REQUIRE_GATEWAY")=="1":raise DeskError("Scoped gateway client required; no direct provider fallback.")
     selected = selected_account(account, purpose=purpose)
     region = selected.region
     # Extraction uses total_max_attempts=1, so its counters include every request.
