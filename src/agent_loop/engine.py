@@ -252,8 +252,11 @@ def run(question, *, client, model, limits, registry=None, history=None,
                 size = len(json.dumps(result, ensure_ascii=False, allow_nan=False).encode('utf-8'))
                 terminal = registry.terminal_result() if hasattr(registry, 'terminal_result') else None
                 if terminal is not None:
+                    native_result = result['toolResult']
+                    succeeded = native_result['status'] == 'success' and native_result['content'][0]['json']['ok']
                     operations.append({'step': steps, 'call_id': call['toolUseId'], 'tool': call['name'],
-                                       'status': 'success', 'reused': False, 'result_bytes': size,
+                                       'status': 'success' if succeeded else 'error',
+                                       'reused': reused or bool(getattr(registry, 'last_execution_reused', False)), 'result_bytes': size,
                                        'arguments': argument_preview(getattr(registry, 'effective_calls', {}).get(call['toolUseId'], call)['input'])})
                     pending.clear()
                     boundary()

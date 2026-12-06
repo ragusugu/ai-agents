@@ -111,6 +111,22 @@ class AgentTests(unittest.TestCase):
             events(call('search_policies', {'query': 'shipping delay apology'}, 'b')), events(text='See [shipping.md#0].'))
         self.assertTrue(result['accepted']); self.assertEqual(len(result['operations']), 2)
 
+    def test_conversation_wrapper_preserves_legacy_policy_validation(self):
+        from agent_loop.legacy import LegacyRegistry
+        from conversation_runtime import ConversationRegistry
+        legacy = LegacyRegistry(self.registry)
+        wrapped = ConversationRegistry(legacy, question='Read the shipping policy',
+            execute=lambda call: self.fail('No host workflow was requested.'))
+        selected = {'name': 'search_policies', 'input': {'query': 'shipping'}, 'toolUseId': 'policy'}
+        result = wrapped.execute(selected)
+        wrapped.observe(selected, result)
+        self.assertTrue(legacy.used_policy)
+        with self.assertRaises(DeskError):
+            wrapped.validate_final('Policy answer without a citation.')
+        with self.assertRaises(DeskError):
+            wrapped.validate_final('Invented source [unknown.md#1].')
+        wrapped.validate_final('See the returned policy [shipping.md#0].')
+
     def test_policy_passages_unchanged_and_full_diagnostics_persisted(self):
         result = self.backend.search_policies('shipping')
         self.assertNotIn('trace', result)

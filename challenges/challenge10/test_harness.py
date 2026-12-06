@@ -209,7 +209,7 @@ class HarnessTests(unittest.TestCase):
         from contextlib import redirect_stdout
         import io
         from demo_cli import main
-        with redirect_stdout(io.StringIO()):self.assertEqual(main(),0)
+        with redirect_stdout(io.StringIO()):self.assertEqual(main(output_dir=self.folder/'cli-demo'),0)
 
     def test_unconfirmed_container_cleanup_is_rechecked_on_resume(self):
         from unittest.mock import Mock

@@ -64,7 +64,7 @@ class ToolActivityTests(Offline):
         for requested, reason in [
             (call(value={'order_id': 'invalid'}), 'invalid arguments'),
             (call('calculate', {'expression': '1/0'}), 'invalid expression'),
-            (call('unpublished', {}), 'unknown tool'),
+            (call('unpublished', {}), 'guardrail capability denied'),
         ]:
             with self.subTest(reason=reason):
                 _, _, _, output, _ = self.chat(

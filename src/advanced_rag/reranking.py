@@ -8,6 +8,7 @@ import time
 from model import DeskError
 from naive_rag.retrieval import RetrievedChunk, retrieve_chunks
 from .local_cross_encoder import configured_reranker
+from .lexical import reciprocal_rank_fusion
 
 
 @dataclass(frozen=True)
@@ -36,6 +37,20 @@ class RerankResult:
     def chunks(self):
         """Original chunks for the existing citation/prompt helpers; scores stay separate."""
         return [item.chunk for item in self.selected]
+
+
+def select_reranked_candidates(result):
+    """Keep retrieval consensus alongside cross-encoder evidence, with bounded RRF.
+
+    Raw logits remain available in result.ranked; they are not probabilities.
+    Reduce dependence on a cross-encoder false negative using retrieval consensus.
+    """
+    retrieval = sorted(result.ranked, key=lambda item: item.retrieval_rank)
+    fused = reciprocal_rank_fusion(
+        [(item.chunk.chunk_id, item.chunk.score) for item in retrieval],
+        [(item.chunk.chunk_id, item.rerank_score) for item in result.ranked], limit=5)
+    by_id = {item.chunk.chunk_id: item.chunk for item in result.ranked}
+    return [by_id[cid] for cid, _ in fused], [dict(id=cid, rank_score=score) for cid, score in fused]
 
 
 def rerank_candidates(question, candidates, *, reranker=None):

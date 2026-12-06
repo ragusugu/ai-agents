@@ -270,9 +270,19 @@ class IntegrationTests(unittest.TestCase):
         from configuration import selected_account
         routing={"DESK_AWS_ACCOUNT":"auto","DESK_CHAT_ACCOUNT":"original","DESK_TASK_ACCOUNT":"sugan","DESK_MODEL":"Sonnet-fixture","DESK_SUGAN_MODEL":"Kimi-fixture","DESK_SUGAN_AWS_PROFILE":"default"}
         calls=[]
+        class NativeClient(dict):
+            def converse_stream(self, **request):
+                response=native(self,request['modelId'],request['messages'])
+                text=response['message']['content'][0]['text']
+                return {'stream':iter([
+                    {'messageStart':{'role':'assistant'}},
+                    {'contentBlockDelta':{'contentBlockIndex':0,'delta':{'text':text}}},
+                    {'contentBlockStop':{'contentBlockIndex':0}},
+                    {'messageStop':{'stopReason':response['stop']}},
+                    {'metadata':{'usage':response['usage']}}])}
         def client(**kwargs):
             config=selected_account(purpose=kwargs.get("purpose","task"))
-            return dict(account=config.name)
+            return NativeClient(account=config.name)
         def stream(c,m,messages,*args,**kwargs):
             calls.append((c["account"],m))
             answer="Hello" if len(calls)==1 else "Policy [returns.md#1]"
@@ -311,7 +321,9 @@ class IntegrationTests(unittest.TestCase):
         with patch.dict(os.environ, {"DESK_AWS_ACCOUNT":"sugan", "DESK_SUGAN_AWS_PROFILE":"default", "DESK_SUGAN_AWS_REGION":"us-east-1", "AWS_ACCESS_KEY_ID":"test-only", "AWS_SECRET_ACCESS_KEY":"test-only"}), patch.object(model.boto3,"Session") as session, patch.object(model.boto3,"client") as global_client:
             result = model.make_client(single_attempt=True)
         session.assert_called_once_with(profile_name="default",region_name="us-east-1")
-        self.assertIs(result,session.return_value.client.return_value)
+        from observability import Client
+        self.assertIsInstance(result,Client)
+        self.assertIs(result.original,session.return_value.client.return_value)
         global_client.assert_not_called()
 
     def test_original_account_uses_preserved_project_credentials_not_personal_profile(self):

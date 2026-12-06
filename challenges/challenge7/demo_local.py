@@ -93,7 +93,7 @@ def main():
     final_results = []
     def dispatched(question, args, **kwargs):
         result = actual_run(question, registry=registry, limits=desk._agent_limits(args, kwargs['model']),
-                            on_text=kwargs.pop('emit'), progress=desk.ui.progress_event, **kwargs)
+                            on_text=kwargs.pop('emit'), progress=kwargs.pop('progress', desk.ui.progress_event), **kwargs)
         final_results.append(result)
         return result
 

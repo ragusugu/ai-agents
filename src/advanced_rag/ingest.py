@@ -114,6 +114,7 @@ def ingest_sources(source, *, kind="policy", strategy="structure", db_dir=None, 
                 store.publish(config, files, changed, stale, reset=reset, progress=progress)
             inspect_snapshot(store, config)
         return dict(source=str(source_path), source_kind=kind, db_dir=str(directory), strategy=strategy,
+            fingerprint=fingerprint_id(config),
             files_total=len(sources), indexed_files_total=len(files), files_updated=updated, files_unchanged=unchanged,
             files_removed=len(removed), chunks_total=len(expected), embedded_chunks=embedded, chunks_removed=len(stale),
             catalog_products=len(catalog_rows) if catalog_rows is not None else None,

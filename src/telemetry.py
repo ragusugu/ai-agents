@@ -132,9 +132,9 @@ def response_stats(usage=None, *, latency=None, first_token=None, attempts=1, st
                 session_output=(state.get("total_out", 0) + outgoing) if state is not None else None)
     if os.environ.get("DESK_PRICE_IN") and os.environ.get("DESK_PRICE_OUT"):
         try:
-            from model import estimate_cost
+            from model import estimate_cost, DeskError
             stats["estimated_cost"] = estimate_cost(usage)
-        except (ValueError, KeyError):
+        except (ValueError, KeyError, DeskError):
             pass
     return stats
 

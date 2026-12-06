@@ -36,9 +36,15 @@ class Budget:
             db.execute('BEGIN IMMEDIATE');rows=db.execute('SELECT * FROM calls').fetchall();own=[r for r in rows if r['run']==self.run]
             prior=Decimal(db.execute("SELECT value FROM budget_meta WHERE key='prior_new_spend'").fetchone()[0])
             def charge(row):return Decimal(row['cost'] if row['state']=='settled' else row['reserved'])
+            def token_charge(row):
+                if row['state']=='settled':return row['tokens']
+                # Concurrent workers must reserve context/output headroom too.
+                # Byte-based input is an estimate, never reported provider usage.
+                meta=json.loads(row['metadata'])
+                return meta['input_bytes']+2048+meta['output_limit']
             if any(r['state'] in {'unknown','over_reservation'} for r in own):
                 raise DeskError('Prior provider outcome uncertain; no further audit dispatch.')
-            if len(own)>=self.max_requests or sum(r['worker']==worker for r in own)>=self.max_worker_requests or sum(r['tokens'] for r in own if r['worker']==worker)+len(raw)+2048+output>self.max_worker_tokens or sum(r['tokens'] for r in own)+len(raw)+2048+output>self.max_tokens or sum((charge(r) for r in own),Decimal(0))+reserved>self.max_usd or prior+sum((charge(r) for r in rows),Decimal(0))+reserved>Decimal('100'):
+            if len(own)>=self.max_requests or sum(r['worker']==worker for r in own)>=self.max_worker_requests or sum(token_charge(r) for r in own if r['worker']==worker)+len(raw)+2048+output>self.max_worker_tokens or sum(token_charge(r) for r in own)+len(raw)+2048+output>self.max_tokens or sum((charge(r) for r in own),Decimal(0))+reserved>self.max_usd or prior+sum((charge(r) for r in rows),Decimal(0))+reserved>Decimal('100'):
                 raise DeskError('Audit worker/run/global spending allowance exhausted.')
             identifier=uuid.uuid4().hex
             db.execute('INSERT INTO calls VALUES(?,?,?,?,?,?,?,?)',(identifier,self.run,worker,'reserved',str(reserved),'0',0,json.dumps({'input_bytes':len(raw),'output_limit':output,'model':MODEL})))

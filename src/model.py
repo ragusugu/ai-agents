@@ -2,6 +2,8 @@
 
 import json
 import os
+import math
+from decimal import Decimal, InvalidOperation
 import random
 import re
 import sys
@@ -48,14 +50,12 @@ def make_client(*, single_attempt=False, purpose="task", account=None, request_t
     if os.environ.get("DESK_REQUIRE_GATEWAY")=="1":raise DeskError("Scoped gateway client required; no direct provider fallback.")
     selected = selected_account(account, purpose=purpose)
     region = selected.region
-    # Extraction uses total_max_attempts=1, so its counters include every request.
-    # Existing ask/chat calls keep their previous SDK retry configuration.
+    # Application budgets own retries; each SDK invocation is one transport attempt.
     cfg = Config(
         region_name=region,
         connect_timeout=min(10, request_timeout) if request_timeout is not None else 10,
         read_timeout=request_timeout if request_timeout is not None else 120,
-        retries=({"total_max_attempts": 1, "mode": "standard"} if single_attempt else
-                 {"max_attempts": 1, "mode": "standard"}),
+        retries={"total_max_attempts": 1, "mode": "standard"},
     )
     from observability import instrument_client
     return instrument_client(make_aws_session(selected).client("bedrock-runtime", config=cfg))
@@ -220,6 +220,8 @@ def _render_stream(stream, start, *, tool_uses=None, on_text=None, on_usage=None
         raise DeskError("Stream ended without a completion event; displayed draft is incomplete.")
     if not {"inputTokens", "outputTokens"} <= usage.keys():
         raise DeskError("Stream ended without reported token usage; displayed draft was not accepted.")
+    if any(type(usage.get(key)) is not int or usage[key] < 0 for key in ("inputTokens", "outputTokens")):
+        raise DeskError("Draft rejected: missing or invalid stream usage; not saved.")
     if tools or stop == "tool_use":
         if stop != "tool_use" or not tools or not all(tool["complete"] for tool in tools.values()):
             raise DeskError("The skill request was incomplete; no workflow was run. Please try again.")
@@ -361,8 +363,9 @@ def stream_tool_turn(client, model, messages, max_tokens, system_prompt, *, tool
             tool_config['tools'].append({'cachePoint': {'type': 'default'}})
         if deadline_monotonic is not None and time.monotonic() >= deadline_monotonic:
             raise DeskError('Agent deadline reached before native request.')
+        prepared_messages = native_replay_messages(messages, model)
         if on_request is not None: on_request()
-        response = client.converse_stream(modelId=model, messages=native_replay_messages(messages, model),
+        response = client.converse_stream(modelId=model, messages=prepared_messages,
             system=system, toolConfig=tool_config, inferenceConfig=inference,
             **({'additionalModelRequestFields': model_fields} if model_fields is not None else {}))
         stream = response['stream']
@@ -417,6 +420,8 @@ def stream_tool_turn(client, model, messages, max_tokens, system_prompt, *, tool
                 if usage is not None: raise DeskError('Duplicate response usage event.')
                 usage = event['metadata'].get('usage', {})
                 if not {'inputTokens', 'outputTokens'} <= usage.keys(): raise DeskError('Missing tool-response token usage.')
+                if any(type(usage.get(key, 0)) is not int or usage.get(key, 0) < 0 for key in ('inputTokens', 'outputTokens', 'cacheReadInputTokens', 'cacheWriteInputTokens')):
+                    raise DeskError('Invalid tool-response token usage; no tool selection accepted.')
                 note_response(usage, started=started, attempts=1)
                 observed = True
         if stop not in {'end_turn', 'tool_use'} or not blocks or set(blocks) != closed or usage is None:
@@ -461,13 +466,47 @@ def stream_tool_turn(client, model, messages, max_tokens, system_prompt, *, tool
         if not observed: note_failure(1)
 
 
+def configured_prices():
+    names = ("DESK_PRICE_IN", "DESK_PRICE_OUT", "DESK_PRICE_CACHE_READ", "DESK_PRICE_CACHE_WRITE")
+    prices = []
+    try:
+        for name in names:
+            value = os.environ.get(name)
+            price = Decimal(value) if value not in (None, "") else None
+            if price is not None and (not price.is_finite() or price < 0):
+                raise ValueError("finite nonnegative prices required")
+            prices.append(price)
+    except (InvalidOperation, ValueError):
+        raise DeskError("DESK_PRICE_IN / OUT / CACHE_READ / CACHE_WRITE must be finite nonnegative USD rates per million tokens.") from None
+    return tuple(prices) if all(p is not None for p in prices[:2]) else None
+
 def estimate_cost(usage):
-    p_in = os.environ.get("DESK_PRICE_IN")
-    p_out = os.environ.get("DESK_PRICE_OUT")
-    if not (p_in and p_out):
+    prices = configured_prices()
+    if prices is None:
         return "n/a (set DESK_PRICE_IN / DESK_PRICE_OUT, USD per 1M tokens)"
-    cost = (usage["inputTokens"] * float(p_in) + usage["outputTokens"] * float(p_out)) / 1_000_000
+    # Bedrock inputTokens excludes the separately reported cached token counters.
+    counters = tuple(usage.get(key, 0) for key in
+                     ("inputTokens", "outputTokens", "cacheReadInputTokens", "cacheWriteInputTokens"))
+    if any(type(count) is not int or count < 0 for count in counters):
+        raise DeskError("Reported token counters must be nonnegative integers.")
+    if any(count and price is None for count, price in zip(counters, prices)):
+        return "n/a (set DESK_PRICE_CACHE_READ / DESK_PRICE_CACHE_WRITE for reported cached tokens)"
+    cost = sum((count * price for count, price in zip(counters, prices) if count), Decimal(0)) / Decimal(1_000_000)
     return f"${cost:.6f}"
+
+def positive_integer(name, default):
+    try:
+        value = int(os.environ.get(name, default))
+        if value <= 0:
+            raise ValueError()
+        return value
+    except ValueError:
+        raise DeskError(f"{name} must be a positive integer.") from None
+
+def validate_options(temperature):
+    if temperature is not None and (not math.isfinite(temperature) or not 0 <= temperature <= 1):
+        raise DeskError("Temperature must be finite and between 0 and 1.")
+    configured_prices()
 
 
 def call_structured_model(client, model, messages, schema, max_tokens, system_prompt,

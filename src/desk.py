@@ -39,6 +39,9 @@ from constants import (
 )
 from model import (
     DeskError,
+    BotoCoreError,
+    positive_integer,
+    validate_options,
     call_model,
     estimate_cost,
     make_client,
@@ -138,8 +141,11 @@ def cmd_ask(args, *, prepared_retrieval=None):
             "DESK_MODEL environment variable is not set. "
             "Please specify it in your .env file or pass --model."
         )
-    max_tokens = int(os.environ.get("DESK_MAX_TOKENS", DEFAULT_CHAT_MAX_TOKENS))
+    max_tokens = positive_integer("DESK_MAX_TOKENS", DEFAULT_CHAT_MAX_TOKENS)
+    validate_options(args.temperature)
     question = " ".join(args.question) if isinstance(args.question, list) else args.question
+    if not question.strip():
+        raise DeskError("A nonempty question is required.")
     chunks = []
     rag_enabled = not getattr(args, "no_rag", False)
     started = time.perf_counter()
@@ -207,7 +213,7 @@ def cmd_ask(args, *, prepared_retrieval=None):
                         text = validate_citations(text, chunks)
                     except DeskError as exc:
                         raise DeskError("Citation-format validation failed; the displayed draft is rejected and was not saved. " + str(exc)) from exc
-            except (DeskError, KeyboardInterrupt) as exc:
+            except (DeskError, BotoCoreError, KeyboardInterrupt) as exc:
                 message = ("Request interrupted; displayed draft was not saved." if isinstance(exc, KeyboardInterrupt)
                            else str(exc))
                 if "not saved" not in message:
@@ -250,10 +256,13 @@ def cmd_tool_ask(args):
     if not model:
         raise DeskError("Configure a task model before using --tools.")
     question = " ".join(args.question) if isinstance(args.question, list) else args.question
+    if not question.strip():
+        raise DeskError("A nonempty question is required.")
     context = ui.current_conversation()
     history = context["state"]["messages"] if context else None
     registry = Registry(backends=Backends(db_dir=getattr(args, 'db_dir', None)))
-    output_limit = int(os.environ.get('DESK_MAX_TOKENS', '1024'))
+    validate_options(args.temperature)
+    output_limit = positive_integer('DESK_MAX_TOKENS', '1024')
     if not 1 <= output_limit <= 4096:
         raise DeskError('Explicit --tools output limit must be between 1 and 4096 tokens per request.')
     received = False
@@ -272,7 +281,7 @@ def cmd_tool_ask(args):
                 emit(result['text'])
             if display is not None:
                 display.stats = response_stats(result['usage'])
-        except (DeskError, KeyboardInterrupt) as exc:
+        except (DeskError, BotoCoreError, KeyboardInterrupt) as exc:
             message = "Tool request interrupted; draft not saved." if isinstance(exc, KeyboardInterrupt) else str(exc)
             if 'not saved' not in message: message += ' Draft rejected and not saved.'
             if display is not None: display.failure_notice = message
@@ -398,6 +407,9 @@ def _cmd_agent_ask_once(args):
     if not model: raise DeskError('Configure a task model before using --agent.')
     limits = _agent_limits(args, model)
     question = ' '.join(args.question) if isinstance(args.question, list) else args.question
+    validate_options(args.temperature)
+    if not question.strip():
+        raise DeskError('A nonempty question is required.')
     context = ui.current_conversation()
     received = False
     with ui.assistant_stream(notice='Agent draft · steps, sources and final citations checked before saving.') as display:
@@ -575,9 +587,10 @@ def _cmd_chat_session(args):
             "DESK_MODEL environment variable is not set. "
             "Please specify it in your .env file or pass --model."
         )
-    max_tokens = int(os.environ.get("DESK_MAX_TOKENS", DEFAULT_CHAT_MAX_TOKENS))
+    max_tokens = positive_integer("DESK_MAX_TOKENS", DEFAULT_CHAT_MAX_TOKENS)
+    validate_options(args.temperature)
     agent_limits = _agent_limits(args, model)
-    history_limit = int(os.environ.get("DESK_HISTORY_TOKENS", MAX_HISTORY_TOKENS))
+    history_limit = positive_integer("DESK_HISTORY_TOKENS", MAX_HISTORY_TOKENS)
     client = None  # Local slash commands do not need AWS access.
     # Everything the chat remembers lives here; /save and /load read and write it.
     state = {"model": model, "messages": [], "total_in": 0, "total_out": 0, "history_limit": history_limit,"security_session": __import__("uuid").uuid4().hex}
@@ -686,7 +699,7 @@ def _cmd_chat_session(args):
                     if not tool_uses and (not text or stop != "end_turn"):
                         raise DeskError("Response empty or incomplete; displayed draft was not saved.")
                 ui.conversation_trace(result)
-            except (DeskError, KeyboardInterrupt) as err:
+            except (DeskError, BotoCoreError, KeyboardInterrupt) as err:
                 if registry is None and getattr(err, 'tool_requests', None):
                     registry = Registry()
                     try:

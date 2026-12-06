@@ -245,8 +245,10 @@ def run_harness(question,*,args,original,model,client,history,limits,emit,progre
             from desk import _execute_chat_workflow
             context=deepcopy(state['workflow_context'])
             if history is None:history=deepcopy(context['messages'])
-            original=ConversationRegistry(original,question=question,terminal=False,workflow_context=context,
-                execute=lambda call:_execute_chat_workflow(call,question,context))
+            def conversation(base):
+                return ConversationRegistry(base,question=question,terminal=False,workflow_context=context,
+                    execute=lambda call:_execute_chat_workflow(call,question,context))
+            original=original.wrap_conversation(conversation) if hasattr(original,'wrap_conversation') else conversation(original)
         binding={'question':question,'model':model,'config':config,'instructions':digest(instructions),
             'skills':{k:v['sha256'] for k,v in skills.discover().items()},
             'references':digest(json.loads(references.read_text())),

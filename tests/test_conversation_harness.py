@@ -110,15 +110,28 @@ class ConversationHarnessTests(unittest.TestCase):
         client = Mock()
         client.converse_stream.side_effect = [{'stream': reply} for reply in replies]
         captured = []
+        errors=io.StringIO()
         def capture(*args, **kwargs):
             result = run_harness(*args, **kwargs)
             captured.append(result)
             return result
+        # This test mocks the transport, but still supplies a real locally pinned
+        # review manifest. Actual SDK/discovery pin enforcement is tested in C14.
+        from mcp_client.config import MCPConfig
+        from guardrails.mcp import create_review
+        config=MCPConfig.model_validate({'version':1,'timeout_seconds':30.0,'servers':{
+            'fixture':{'transport':'stdio','command':sys.executable,
+                       'args':[str(ROOT/'challenges/challenge10/reference_server.py')], 'cwd':str(ROOT)}}})
+        create_review(config,{'fixture':{'tools':[{'name':'list_orders','description':'Read synthetic orders.',
+            'inputSchema':{'type':'object','properties':{},'additionalProperties':False}}]}},
+            {'fixture':['list_orders']},self.folder/'review.json')
+        self.mcp_config.write_text(config.model_dump_json(),encoding='utf-8')
         connection = Mock(unavailable={})
-        inputs = iter(['Hello', 'Synthetic task', '/exit'])
+        question='Read policy documents for this synthetic task'
+        inputs = iter(['Hello', question, '/exit'])
         common = ['--model', 'us.moonshotai.kimi-k3.1', '--mcp-config', str(self.mcp_config),
                   '--harness-config', str(self.config)]
-        with patch('mcp_client.config.load_config', return_value=SimpleNamespace(timeout_seconds=30)), \
+        with patch('mcp_client.config.load_config', return_value=config), \
              patch('mcp_client.connections.Connections', return_value=connection), \
              patch('mcp_client.registry.MCPRegistry', side_effect=lambda _: Fixture(self.folder/'fixture')), \
              patch('desk.make_client', return_value=client), \
@@ -126,13 +139,13 @@ class ConversationHarnessTests(unittest.TestCase):
              patch('harness.runtime.run_harness', side_effect=capture), \
              patch('chat_commands.chat_reader', return_value=lambda _: next(inputs)), \
              patch('presentation.enabled', return_value=False), \
-             redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+             redirect_stdout(io.StringIO()), redirect_stderr(errors):
             self.assertEqual(desk._dispatch_cli(['chat', *common])[0], 0)
             waiting = captured[-1]
             self.approve(waiting)
-            code, result = desk._dispatch_cli(['ask', 'Synthetic task', '--agent', *common,
+            code, result = desk._dispatch_cli(['ask', question, '--agent', *common,
                                                '--resume', waiting['harness_session']])
-        self.assertEqual(code, 0, captured)
+        self.assertEqual(code, 0, errors.getvalue())
         self.assertTrue(result['accepted'])
         self.assertEqual(client.converse_stream.call_count, 6)
         self.workflow.assert_called_once()

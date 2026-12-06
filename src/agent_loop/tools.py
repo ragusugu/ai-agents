@@ -75,6 +75,38 @@ class AgentBackends(Backends):
         if self.fingerprints() != self._pinned:
             raise ToolError('source_changed', 'Run source snapshot changed; stop and explicitly start a new run.')
 
+    def accept_ingest_snapshot(self, receipt):
+        """Accept only a host-validated ingest update to this run's bound index.
+
+        Keep every other original source pin, even if it changes during this check.
+        This is called by the local workflow boundary, never by a model/tool result.
+        """
+        from advanced_rag.ingest import advanced_directory
+        directory = advanced_directory(self.db_dir)
+        manifest = directory/'desk-policies.json'
+        key = str(manifest)
+        current = self.fingerprints()
+        others = lambda values: {k: v for k, v in values.items() if k != key}
+        if others(current) != others(self._pinned):
+            raise ToolError('source_changed', 'Unrelated source changed during local ingest; run stopped.')
+        try:
+            if not isinstance(receipt, dict) or receipt.get('local_only') is not True:
+                raise ValueError('ingest receipt is not a local completion')
+            target = Path(receipt['db_dir']).resolve()
+            bound = target == directory.resolve()
+            if not bound and current.get(key) != self._pinned.get(key):
+                raise ValueError('another ingest target cannot refresh this bound index')
+            raw = (target/'desk-policies.json').read_bytes()
+            saved = json.loads(raw)
+            if (not isinstance(saved, dict) or not isinstance(receipt.get('fingerprint'), str)
+                    or saved.get('fingerprint') != receipt['fingerprint']
+                    or (bound and hashlib.sha256(raw).hexdigest() != current.get(key))):
+                raise ValueError('ingest manifest/receipt changed or did not match')
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            raise ToolError('source_changed', 'Could not verify the local ingest index update; run stopped.') from exc
+        if bound:
+            self._pinned[key] = current[key]
+
     def provenance(self):
         return {'kind': 'isolated synthetic test supplement', 'file': self.fixture_path.name,
                 'sha256': self._pinned[str(self.fixture_path)],

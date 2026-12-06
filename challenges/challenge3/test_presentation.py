@@ -89,6 +89,15 @@ class RenderTests(unittest.TestCase):
         self.assertNotIn("quantity |", output.getvalue())
 
 
+    def test_completed_text_without_usage_is_rejected(self):
+        stream = [{"contentBlockDelta": {"delta": {"text": "draft"}}},
+                  {"messageStop": {"stopReason": "end_turn"}}]
+        chunks = []
+        with self.assertRaises(model.DeskError):
+            model._render_stream(stream, 0, on_text=chunks.append)
+        self.assertEqual(chunks, ["draft"])
+
+
 class UsageTests(OfflineFixture, unittest.TestCase):
     def test_ask_dispatch_accepts_flags_anywhere_and_reports_usage_once(self):
         from challenges.challenge3.test_chat_skills import text_stream

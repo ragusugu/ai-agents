@@ -4,6 +4,8 @@ import json
 import os
 import re
 import time
+import tempfile
+from pathlib import Path
 
 from model import DeskError
 from telemetry import sent_tokens as _sent_tokens
@@ -14,45 +16,78 @@ SESSIONS_DIR = SAVE_DIR  # Backwards compatibility alias
 
 
 def _session_path(name):
-    """save/<name>.json, refusing names that could escape the save folder."""
+    """Refuse traversal and linked session locations."""
     if not re.fullmatch(r"[A-Za-z0-9_-]+", name or ""):
         raise DeskError("Session name may only use letters, digits, '_' and '-'.")
-    return os.path.join(SAVE_DIR, f"{name}.json")
+    folder = Path(SAVE_DIR)
+    path = folder / f"{name}.json"
+    if any(p.is_symlink() or p.is_junction() for p in (folder, path)):
+        raise DeskError("Session paths cannot be links.")
+    return str(path)
+
+
+def _validate_session(data):
+    if not isinstance(data, dict) or not isinstance(data.get("messages"), list):
+        raise DeskError("Session must contain a message list.")
+    for key in ("total_in", "total_out"):
+        if type(data.get(key, 0)) is not int or data.get(key, 0) < 0:
+            raise DeskError("Session token totals must be nonnegative integers.")
+    if "model" in data and (not isinstance(data["model"], str) or not data["model"].strip()):
+        raise DeskError("Session model must be a nonempty string.")
+    messages = data["messages"]
+    if len(messages) % 2:
+        raise DeskError("Session must contain only complete successful turns.")
+    for i, message in enumerate(messages):
+        if not isinstance(message, dict) or message.get("role") != ("user" if i % 2 == 0 else "assistant"):
+            raise DeskError("Session roles must alternate user and assistant.")
+        blocks = message.get("content")
+        if not isinstance(blocks, list) or not blocks:
+            raise DeskError("Session messages need text content.")
+        if any(not isinstance(b, dict) or set(b) != {"text"} or not isinstance(b["text"], str) or not b["text"].strip() for b in blocks):
+            raise DeskError("Session contains invalid text content.")
+    return data
 
 
 def save_session(name, state):
-    """Write the conversation and its token totals to save/<name>.json."""
+    """Publish a complete saved session atomically; failed writes preserve the old one."""
     path = _session_path(name)
-    os.makedirs(SAVE_DIR, exist_ok=True)
-    data = {
-        "model": state["model"],
-        "saved_at": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "total_in": state["total_in"],
-        "total_out": state["total_out"],
-        "messages": state["messages"],
-    }
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+    data = {"model": state["model"], "saved_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "total_in": state["total_in"], "total_out": state["total_out"], "messages": state["messages"]}
+    _validate_session(data)
+    temporary = None
+    try:
+        os.makedirs(SAVE_DIR, exist_ok=True)
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=SAVE_DIR, prefix="."+name+"-", suffix=".tmp", delete=False) as f:
+            temporary = f.name
+            json.dump(data, f, ensure_ascii=False, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temporary, path)
+    except (OSError, ValueError, TypeError) as exc:
+        raise DeskError("Could not save session; previous saved session preserved.") from exc
+    finally:
+        if temporary is not None and os.path.exists(temporary):
+            try: os.unlink(temporary)
+            except OSError: pass
     return path
 
 
 def load_session(name):
-    """Read a saved session back from save/<name>.json. Returns the parsed dict."""
+    """Validate the entire saved state before it can replace live history."""
     path = _session_path(name)
     if not os.path.exists(path):
-        legacy_path = os.path.join(ROOT_DIR, "sessions", f"{name}.json")  # pre-`save/` location
-        if os.path.exists(legacy_path):
-            path = legacy_path
-        else:
-            raise DeskError(f"No saved session named '{name}' (looked in {path}).")
-    with open(path, "r", encoding="utf-8") as f:
-        try:
+        legacy = Path(ROOT_DIR) / "sessions" / f"{name}.json"
+        if not legacy.exists():
+            raise DeskError(f"No saved session named '{name}'.")
+        if any(p.is_symlink() or p.is_junction() for p in (legacy.parent, legacy)):
+            raise DeskError("Session paths cannot be links.")
+        path = str(legacy)
+    try:
+        with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
-        except json.JSONDecodeError as exc:
-            raise DeskError(f"Session file {path} is not valid JSON: {exc}") from exc
-    if not isinstance(data.get("messages"), list):
-        raise DeskError(f"Session file {path} has no message list.")
-    return data
+    except (OSError, UnicodeError, ValueError) as exc:
+        raise DeskError("Could not read valid saved session JSON.") from exc
+    return _validate_session(data)
 
 
 def _estimate_tokens(messages):

@@ -62,7 +62,10 @@ class Client:
 
     def converse_stream(self, **kwargs):
         self.calls.append(copy.deepcopy(kwargs))
-        stream = next(self.events)
+        try:
+            stream = next(self.events)
+        except StopIteration as exc:
+            raise desk.DeskError("Controlled SDK fixture has no further response; no live fallback.") from exc
         self.streams.append(stream)
         return {"stream": stream}
 
@@ -97,20 +100,22 @@ class ConversationTests(unittest.TestCase):
                                {"inputTokens": 0, "outputTokens": 0})
 
     def chat(self, inputs, selector, answer=None, retrieval=None, *, limit=None):
-        iterator, output = iter(inputs + ["/exit"]), io.StringIO()
+        commands, probes = [], []
+        for index, value in enumerate(inputs):
+            commands.append(value)
+            if not value.startswith('/') or value.startswith('/ask '):
+                name = f'fixture_probe_{index}'
+                commands.append('/save '+name)
+                probes.append(name)
+        iterator, output = iter(commands + ["/exit"]), io.StringIO()
         answer = answer or Client()
         states, purposes = [], []
         def factory(**kwargs):
             purposes.append(kwargs.get("purpose", "task"))
             return selector if kwargs.get("purpose") == "chat" else answer
-        original_record = desk._record_session_turn
-        def record(state, *args, **kwargs):
-            original_record(state, *args, **kwargs)
-            states.append(copy.deepcopy(state))
         with contextlib.ExitStack() as stack:
             stack.enter_context(patch.object(chat_commands, "chat_reader", return_value=lambda _: next(iterator)))
             stack.enter_context(patch.object(desk, "make_client", side_effect=factory))
-            stack.enter_context(patch.object(desk, "_record_session_turn", side_effect=record))
             stack.enter_context(patch.object(session, "SAVE_DIR", str(self.base / "save")))
             if limit:
                 stack.enter_context(patch.dict(os.environ, {"DESK_HISTORY_TOKENS": str(limit)}))
@@ -121,6 +126,14 @@ class ConversationTests(unittest.TestCase):
             stack.enter_context(contextlib.redirect_stdout(output))
             stack.enter_context(contextlib.redirect_stderr(output))
             desk.cmd_chat(desk.build_parser().parse_args(["chat"]))
+            # Inspect actual validated save/load output, independent of the internal
+            # callback used by the pre-agent chat architecture.
+            previous = []
+            for name in probes:
+                saved = session.load_session(name) if (self.base/'save'/f'{name}.json').exists() else None
+                if saved and saved['messages'] and saved['messages'] != previous:
+                    states.append(saved)
+                    previous = saved['messages']
         return output.getvalue(), states, purposes, retrieve
 
     def test_plain_policy_uses_canonical_task_answer_without_debug_dump(self):
@@ -247,7 +260,8 @@ class ConversationTests(unittest.TestCase):
 
     def test_empty_native_arguments_do_not_bypass_required_ingest_source(self):
         with patch.object(desk, "_dispatch_cli") as dispatch:
-            out, _, _, retrieve = self.chat(["Load policies"], Client([select(name="ingest_policies")]))
+            out, _, _, retrieve = self.chat(["Load policies"], Client([
+                select(name="ingest_policies"), text_events("Please specify the Markdown policy file or folder.")]))
         dispatch.assert_not_called()
         retrieve.assert_not_called()
         self.assertIn("specify the Markdown policy", out)

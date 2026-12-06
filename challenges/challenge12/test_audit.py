@@ -109,6 +109,26 @@ class AuditTests(unittest.TestCase):
         b=Budget(self.root/'uncertain.sqlite3','r');identifier=b.reserve('one',p);b.fail(identifier)
         with self.assertRaises(DeskError):b.reserve('two',p)
 
+    def test_pending_reservations_charge_concurrent_token_budget(self):
+        path=self.root/'pending-budget.sqlite3'
+        first=Budget(path,'r',max_tokens=3000,max_usd='1')
+        second=Budget(path,'r',max_tokens=3000,max_usd='1')
+        payload={'modelId':MODEL,'messages':[],'inferenceConfig':{'maxTokens':32}}
+        reserved=first.reserve('pricing-0',payload)
+        with self.assertRaises(DeskError):
+            second.reserve('policy-0',payload)
+        first.settle(reserved,{'inputTokens':10,'outputTokens':5},.1)
+        second.reserve('policy-0',payload)  # Settled actual usage releases unused reservation.
+
+    def test_pending_reservations_charge_worker_context_ceiling(self):
+        budget=Budget(self.root/'worker-pending.sqlite3','r',max_tokens=200000,max_usd='2')
+        payload={'modelId':MODEL,'messages':[{'role':'user','content':[{'text':'x'*32000}]}],
+                 'inferenceConfig':{'maxTokens':32}}
+        reserved=budget.reserve('pricing-0',payload)
+        with self.assertRaises(DeskError):budget.reserve('pricing-0',payload)
+        budget.settle(reserved,{'inputTokens':10,'outputTokens':5},.1)
+        budget.reserve('pricing-0',payload)
+
     def test_relative_quarter_cannot_silently_use_seed(self):
         with self.assertRaises(DeskError):
             dispatch({'input':{'period':'seed'}},'Audit all orders from last quarter.',{},corpus=self.corpus,model=Scripted(),root=self.root/'quarter')

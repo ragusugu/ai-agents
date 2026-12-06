@@ -12,7 +12,7 @@ from naive_rag.vector_store import PolicyStore, ingest_lock
 from .ingest import advanced_directory, index_config, inspect_snapshot
 from .lexical import bm25, reciprocal_rank_fusion
 from .metadata import applicable_ids
-from .reranking import rerank_candidates
+from .reranking import rerank_candidates, select_reranked_candidates
 from .rewriting import rewrite_query
 
 
@@ -72,12 +72,14 @@ def retrieve_advanced(question, *, db_dir=None, embedder=None, reranker=None, hi
         if rerank and chunks:
             emit("local_reranking", f"Scoring {len(chunks)} candidates with the local CPU cross-encoder…")
         ranked = rerank_candidates(query, chunks, reranker=reranker) if rerank else None
-        selected = ranked.chunks if ranked else chunks[:5]
+        selected, selection = select_reranked_candidates(ranked) if ranked else (chunks[:5], [])
         trace = dict(original=question, query=query, rewrite=rewritten, dense=dense, bm25=lexical,
             rrf=pool if hybrid else [], candidate_ids=[c.chunk_id for c in chunks],
             ranked=[dict(id=item.chunk.chunk_id, logit=item.rerank_score, pair_tokens=item.pair_tokens,
                          retrieval_rank=item.retrieval_rank) for item in ranked.ranked] if ranked else [],
             selected=[c.chunk_id for c in selected], reranker=ranked.fingerprint if ranked else None,
+            selection_policy="retrieval_cross_encoder_rrf_k60" if ranked else "retrieval_order",
+            selection_scores=selection,
             rerank_elapsed_s=ranked.elapsed_s if ranked else 0.0, filter_dates=filter_dates,
             elapsed_s=time.perf_counter() - started, provider_requests_for_reranking=0, **snapshot)
         if policies_only:

@@ -414,7 +414,14 @@ class NaturalChatTests(Offline):
         self.assertEqual(saved['messages'][0]['content'][0]['text'],'Use the order tool to find MS-10422 status')
         self.assertEqual(client.converse_stream.call_count,2)
         self.assertTrue(all(c.kwargs['modelId']=='offline-sonnet' for c in client.converse_stream.call_args_list))
-        self.assertEqual(len(client.converse_stream.call_args_list[0].kwargs['toolConfig']['tools']),13)
+        from conversation_runtime import WORKFLOWS
+        names=[tool['toolSpec']['name'] for tool in client.converse_stream.call_args_list[0].kwargs['toolConfig']['tools']]
+        from guardrails.policy import READ_TOOLS
+        from guardrails.registry import workflow_capabilities
+        expected=(set(registry.definitions) & READ_TOOLS) | set(workflow_capabilities('Use the order tool to find MS-10422 status'))
+        self.assertNotIn('draft_email',names)
+        self.assertEqual(set(names),expected)
+        self.assertEqual(len(names),len(set(names)), 'Native capability names must be unique.')
         self.assertNotIn('toolUse',json.dumps(saved));self.assertFalse(errors)
 
     def test_discount_natural_question_actual_calculator(self):
@@ -479,7 +486,7 @@ class NaturalChatTests(Offline):
 
     def test_ingest_selection_keeps_existing_workflow_dispatch(self):
         client=self.client(events(call('ingest_policies',{'source':'data/policies'},'ingest-1')))
-        inputs=iter(['Please ingest my policy folder','/exit'])
+        inputs=iter(['Please ingest data/policies','/exit'])
         with patch.object(ui,'enabled',return_value=False),patch('chat_commands.chat_reader',return_value=lambda _:next(inputs)),patch.object(desk,'make_client',return_value=client),patch.object(desk,'_execute_chat_workflow',return_value={'text':'Policy ingest fixture completed.','usage':{}}) as workflow,contextlib.redirect_stdout(io.StringIO()):
             desk.cmd_chat(desk.build_parser().parse_args(['chat','--model','offline-sonnet']))
         self.assertEqual(workflow.call_args.args[0]['name'],'ingest_policies')

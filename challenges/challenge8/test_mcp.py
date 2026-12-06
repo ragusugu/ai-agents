@@ -286,13 +286,19 @@ class MCPTests(unittest.TestCase):
         self.assertTrue(receipts[1]['reused'])
 
     def test_stdio_sdk_discovery_and_exact_decimal(self):
+        from conversation_runtime import ConversationRegistry
         with Connections(config_for_stdio()) as connections:
             registry = MCPRegistry(connections, log_path=self.folder/'stdio.jsonl')
+            wrapped = ConversationRegistry(registry, question='Calculate using the configured server',
+                execute=lambda call: self.fail('No host workflow was requested.'))
             self.assertEqual(connections.discovery['meridian']['protocol_version'], '2026-07-28')
-            result = registry.execute({'name': 'meridian__calculate', 'toolUseId': 'stdio1', 'input': {'expression': '340 * 1875 * (1 - 12 / 100)'}})
+            result = wrapped.execute({'name': 'meridian__calculate', 'toolUseId': 'stdio1', 'input': {'expression': '340 * 1875 * (1 - 12 / 100)'}})
             value = result['toolResult']['content'][0]['json']['data']['structuredContent']['data']
             self.assertEqual(value['result'], '561000.00')
-            self.assertIn('Meridian', registry.prompt_suffix)
+            self.assertIn('Meridian', wrapped.prompt_suffix)
+            with self.assertRaises(DeskError):
+                wrapped.validate_final('Invented source [unknown.md#1].')
+            wrapped.validate_final('The actual result is 561000.00.')
 
     def test_unknown_config_only_and_same_name_routing_native_loop(self):
         with Connections(config_for_stdio(synthetic=True, aliases=('first', 'second'))) as connections:
@@ -396,9 +402,11 @@ class MCPTests(unittest.TestCase):
                 worker.join(timeout=5)
 
     def test_generic_engine_has_no_business_dispatch(self):
-        source = (ROOT/'src/agent_loop/engine.py').read_text(encoding='utf-8')
-        for name in ['search_policies', 'draft_email', 'get_order', 'check_stock', 'AgentBackends', 'policy_chunks']:
-            self.assertNotIn(name, source)
+        for path in ['src/agent_loop/engine.py', 'src/conversation_runtime.py']:
+            source = (ROOT/path).read_text(encoding='utf-8')
+            for name in ['search_policies', 'draft_email', 'get_order', 'check_stock', 'AgentBackends', 'policy_chunks']:
+                with self.subTest(path=path, business_name=name):
+                    self.assertNotIn(name, source)
 
     def test_ordinary_chat_keeps_dynamic_mcp_tools_and_natural_workflows(self):
         import contextlib
@@ -407,6 +415,8 @@ class MCPTests(unittest.TestCase):
         from challenges.challenge6.test_tool_calling import events, call
         import desk
         with Connections(config_for_stdio(synthetic=True, aliases=('first',))) as connections:
+            from guardrails.mcp import create_review
+            create_review(connections.config,connections.discovery,{'first':['probe_1']},self.folder/'ordinary-review.json')
             client = Mock()
             client.converse_stream.side_effect = [
                 {'stream': events(call('first__probe_1', {'value': 'ordinary chat'}, 'private-native'))},
@@ -423,8 +433,18 @@ class MCPTests(unittest.TestCase):
                 desk.cmd_chat(args)
             names = {item['toolSpec']['name'] for item in client.converse_stream.call_args_list[0].kwargs['toolConfig']['tools']}
             self.assertIn('first__probe_1', names)
-            self.assertTrue({'answer_documents', 'ingest_policies', 'structured_output'} <= names)
+            self.assertIn('answer_documents',names)
+            self.assertTrue({'ingest_policies','structured_output'}.isdisjoint(names))
             self.assertNotIn('get_order', names)  # No hardcoded C7 business registry replaces discovery.
+            request = client.converse_stream.call_args_list[0].kwargs
+            prompt = json.dumps(request['system'])
+            for absent in ['search_policies', 'draft_email', 'get_order', 'check_stock']:
+                self.assertNotIn(absent, prompt)
+            replay = client.converse_stream.call_args_list[1].kwargs['messages']
+            native = replay[-1]['content'][0]['toolResult']
+            self.assertEqual(native['toolUseId'], 'private-native')
+            self.assertEqual(native['status'], 'success')
+            self.assertIn('first', json.dumps(native))
             self.assertEqual(client.converse_stream.call_count, 2)
             self.assertIn('Probe 1 (first)', output.getvalue())
             self.assertNotIn('private-native', output.getvalue())

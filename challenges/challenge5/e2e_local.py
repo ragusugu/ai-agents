@@ -79,6 +79,8 @@ class ControlledSDK:
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir",required=True)
+    parser.add_argument("--db-dir",help="isolated fresh local index destination")
+    parser.add_argument("--session-dir",help="isolated local session destination")
     parser.add_argument("--reuse-local-run",help="reuse completed real-local phases; keep original failed run intact")
     args=parser.parse_args()
     folder=Path(args.output_dir).resolve();folder.mkdir(parents=True,exist_ok=True)
@@ -86,7 +88,10 @@ def main():
     if path.exists():
         raise RuntimeError("Preserve the existing run; choose a fresh output directory for a new local E2E run.")
     stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")+"-"+uuid.uuid4().hex[:6]
-    db=ROOT/"src/advanced_rag/rag_db"/("e2e-"+stamp)
+    db=Path(args.db_dir).resolve() if args.db_dir else ROOT/"src/advanced_rag/rag_db"/("e2e-"+stamp)
+    if args.session_dir:
+        import session as session_store
+        session_store.SAVE_DIR=str(Path(args.session_dir).resolve())
     historical=json.loads((FOLDER/"evidence/kimi-validation/report.json").read_text(encoding="utf-8"))
     protected=json.loads((FOLDER/"evidence/kimi-offline-revalidation-v2/report.json").read_text(encoding="utf-8"))["protected_files_sha256_before"]
     naive=ROOT/"src/naive_rag/rag_db/desk-policies.json"
@@ -162,7 +167,8 @@ def main():
             finally:
                 (folder/"mocked-chat.txt").write_text("CONTROLLED PROVIDER FIXTURES; real local retrieval.\n"+output.getvalue(),encoding="utf-8")
                 report["mocked_chat_attempt"]=dict(commands=commands,operations=sdk.operations)
-            saved=json.loads((ROOT/"save"/(session+".json")).read_text(encoding="utf-8"))
+            from session import load_session
+            saved=load_session(session)
             assert code==0 and len(saved["messages"])==4
             assert [m["role"] for m in saved["messages"]]==["user","assistant","user","assistant"]
             assert "Citation-format validation failed" in output.getvalue()
