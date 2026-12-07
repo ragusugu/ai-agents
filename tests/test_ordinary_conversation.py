@@ -52,7 +52,7 @@ class OrdinaryConversationTests(unittest.TestCase):
              patch('session.SAVE_DIR', str(self.folder/'sessions')), \
              contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
             with (patch('desk._execute_chat_workflow', side_effect=workflow) if workflow else contextlib.nullcontext()):
-                desk.cmd_chat(desk.build_parser().parse_args(['chat', '--model', 'offline', *options]))
+                desk.cmd_chat(desk.build_parser().parse_args(['chat', '--direct', '--model', 'offline', *options]))
         saved = json.loads((self.folder/'sessions/test.json').read_text(encoding='utf-8'))
         return client, saved, output.getvalue(), errors.getvalue()
 

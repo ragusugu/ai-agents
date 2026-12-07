@@ -348,7 +348,7 @@ class RetryTests(unittest.TestCase):
         first, second = Events([modeled()]), Events(finish("Hello ask"))
         client = client_for(first, second)
         with patch.object(desk, "make_client", return_value=client):
-            code, result = desk._dispatch_cli(["ask", "--no-rag", "hi", "--model", "fixture-model"])
+            code, result = desk._dispatch_cli(["ask", "--direct", "--no-rag", "hi", "--model", "fixture-model"])
         self.assertEqual(code, 0)
         self.assertEqual(result["text"], "Hello ask")
         self.assertEqual(client.converse_stream.call_count, 2)

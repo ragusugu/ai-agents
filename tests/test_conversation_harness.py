@@ -129,7 +129,7 @@ class ConversationHarnessTests(unittest.TestCase):
         connection = Mock(unavailable={})
         question='Read policy documents for this synthetic task'
         inputs = iter(['Hello', question, '/exit'])
-        common = ['--model', 'us.moonshotai.kimi-k3.1', '--mcp-config', str(self.mcp_config),
+        common = ['--direct', '--model', 'us.moonshotai.kimi-k3.1', '--mcp-config', str(self.mcp_config),
                   '--harness-config', str(self.config)]
         with patch('mcp_client.config.load_config', return_value=config), \
              patch('mcp_client.connections.Connections', return_value=connection), \

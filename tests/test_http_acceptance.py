@@ -47,7 +47,7 @@ class HttpAcceptance(unittest.TestCase):
         env.update(DESK_AWS_ACCOUNT='original',AWS_ACCESS_KEY_ID='synthetic-key',AWS_SECRET_ACCESS_KEY='synthetic-secret',AWS_SESSION_TOKEN='synthetic-token',AWS_EC2_METADATA_DISABLED='true',AWS_CONFIG_FILE=os.devnull,AWS_SHARED_CREDENTIALS_FILE=os.devnull,DESK_MODEL='synthetic-default',DESK_PRICE_IN='4.4',DESK_PRICE_OUT='22',REVIEW_ENDPOINT='http://127.0.0.1:'+str(server.server_port))
         env.update(extra or {})
         try:
-            result=subprocess.run([sys.executable,'-B','-X','utf8','-c',BOOTSTRAP,*(['ask','What is a ball valve?','--no-rag']+(args or []))],cwd=ROOT,env=env,capture_output=True,text=True,encoding='utf-8',timeout=20)
+            result=subprocess.run([sys.executable,'-B','-X','utf8','-c',BOOTSTRAP,*(['ask','What is a ball valve?','--direct','--no-rag']+(args or []))],cwd=ROOT,env=env,capture_output=True,text=True,encoding='utf-8',timeout=20)
         finally:server.shutdown();server.server_close();thread.join(timeout=3)
         return result,calls
 

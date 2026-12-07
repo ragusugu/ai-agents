@@ -43,7 +43,7 @@ class Contracts(unittest.TestCase):
             return {"stream":Events([{"messageStart":{"role":"assistant"}},delta(text),{"contentBlockStop":{"contentBlockIndex":0}},{"messageStop":{"stopReason":stop}},{"metadata":{"usage":usage}}])}
         client.converse_stream.side_effect=native
         with patch("chat_commands.chat_reader",return_value=lambda *a:next(commands)),patch.object(desk.ui,"enabled",return_value=False),patch.object(desk,"make_client",return_value=client),contextlib.redirect_stdout(out),contextlib.redirect_stderr(err):
-            desk.cmd_chat(desk.build_parser().parse_args(['chat','--model','synthetic-model']))
+            desk.cmd_chat(desk.build_parser().parse_args(['chat','--direct','--model','synthetic-model']))
         return out.getvalue(),err.getvalue()
 
     def test_failed_turn_restores_history_removed_by_sliding_window(self):
@@ -104,7 +104,7 @@ class Contracts(unittest.TestCase):
     def test_reset_save_load_exit_are_provider_lazy(self):
         commands=iter(["/save local","/load local","/reset","/exit"])
         with patch("chat_commands.chat_reader",return_value=lambda *a:next(commands)),patch.object(desk.ui,"enabled",return_value=False),patch.object(desk,"make_client",side_effect=AssertionError("LOCAL COMMAND CREATED CLIENT")),contextlib.redirect_stdout(io.StringIO()):
-            desk.cmd_chat(desk.build_parser().parse_args(['chat','--model','synthetic-model']))
+            desk.cmd_chat(desk.build_parser().parse_args(['chat','--direct','--model','synthetic-model']))
         self.assertEqual(session.load_session("local")["messages"],[])
 
 if __name__=="__main__":unittest.main()

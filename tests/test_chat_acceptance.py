@@ -32,7 +32,7 @@ class Events:
 class Client:
     def converse_stream(self,**kwargs):return {"stream":Events()}
 desk.make_client=lambda *a,**k:Client()
-raise SystemExit(desk.main(["chat","--model","synthetic"]))
+raise SystemExit(desk.main(["chat","--direct","--model","synthetic"]))
 """
 
 class TerminalAcceptance(unittest.TestCase):

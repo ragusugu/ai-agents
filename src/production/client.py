@@ -13,6 +13,20 @@ from model import DeskError
 from production.client_store import PrivateState,endpoint
 
 
+def device_verification_uri(value):
+    """Only Microsoft device-entry pages, without credentials or URL tokens."""
+    try:
+        if not isinstance(value,str) or any(ord(char)<33 for char in value):raise ValueError()
+        parsed=urlsplit(value)
+        destinations={'microsoft.com':{'/devicelogin'},'www.microsoft.com':{'/devicelogin'},
+                      'login.microsoft.com':{'/device'}}
+        if (parsed.scheme!='https' or parsed.hostname not in destinations or
+            parsed.path not in destinations[parsed.hostname] or parsed.username is not None or parsed.password is not None or
+            parsed.port not in (None,443) or parsed.query or parsed.fragment):raise ValueError()
+        return value
+    except (ValueError,TypeError):raise DeskError('Sign-in verification destination rejected.') from None
+
+
 class Client:
     def __init__(self,origin,*,directory=None,http=None):
         self.origin=endpoint(origin);self.private=PrivateState(self.origin,directory)
@@ -61,8 +75,7 @@ class Client:
         try:
             app,cache=self._msal();flow=app.initiate_device_flow(scopes=[scope])
             if 'user_code' not in flow:raise DeskError('Microsoft device sign-in is unavailable; check application permissions/consent.')
-            uri=flow.get('verification_uri','')
-            if urlsplit(uri).hostname not in {'microsoft.com','www.microsoft.com','login.microsoftonline.com'}:raise DeskError('Sign-in verification destination rejected.')
+            uri=device_verification_uri(flow.get('verification_uri',''))
             display('Open '+uri+' and enter code '+flow['user_code']+'. Complete Microsoft sign-in; no password is entered into Desk.')
             result=app.acquire_token_by_device_flow(flow)
             self._accept_token(result,cache)

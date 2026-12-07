@@ -71,6 +71,6 @@ class SessionIntegrity(unittest.TestCase):
 
     def test_invalid_cli_token_limit_is_clean_before_provider_creation(self):
         with patch.dict(os.environ,{"DESK_MAX_TOKENS":"not-integer"}),patch.object(desk,"get_model",return_value="synthetic"),patch.object(desk,"make_client",side_effect=AssertionError("CLIENT CREATED")),patch.object(desk.ui,"enabled",return_value=False),contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(desk._dispatch_cli(["ask","synthetic question","--no-rag"])[0],1)
+            self.assertEqual(desk._dispatch_cli(["ask","synthetic question","--direct","--no-rag"])[0],1)
 
 if __name__=="__main__":unittest.main()

@@ -35,7 +35,7 @@ class CliContract(unittest.TestCase):
     def cli(self,client,*extra,question="Synthetic question"):
         out,err=io.StringIO(),io.StringIO()
         with patch.object(desk,"make_client",return_value=client) as factory, contextlib.redirect_stdout(out),contextlib.redirect_stderr(err):
-            result=desk.main(["ask",question,"--no-rag",*extra])
+            result=desk.main(["ask",question,"--direct","--no-rag",*extra])
         return result,out.getvalue(),err.getvalue(),factory
 
     def test_actual_sdk_configuration_has_one_total_attempt(self):

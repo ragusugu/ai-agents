@@ -62,8 +62,10 @@ def dispatch(args):
     try:
         name=args.service_command
         if name=='login':
-            me=local_login(connection,args.local_profile,args.profiles,args.api_env) if args.local_profile else connection.login()
+            # Endpoint selection is public configuration, not successful auth.
+            # A failed login must not send subsequent plain chat to direct AWS.
             terminal.remember_endpoint(connection.origin,terminal.directory(args))
+            me=local_login(connection,args.local_profile,args.profiles,args.api_env) if args.local_profile else connection.login()
             print('Signed in'+(' to an isolated synthetic local fixture.' if args.local_profile else '.'))
             for member in me['memberships']:print(member['id']+' · '+member['name'])
             if not connection.state.get('tenant'):print('Choose an allowed tenant with desk service tenant <UUID>.')

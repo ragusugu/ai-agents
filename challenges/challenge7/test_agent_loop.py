@@ -377,7 +377,7 @@ class AgentTests(unittest.TestCase):
         with patch('chat_commands.chat_reader', return_value=Mock(side_effect=inputs)), patch('desk.get_model', return_value='chat-sonnet'), \
              patch('desk.make_client', return_value=client) as factory, patch('desk._agent_run', side_effect=local_run), \
              patch('presentation.enabled', return_value=False), contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
-            desk.cmd_chat(desk.build_parser().parse_args(['chat', '--agent']))
+            desk.cmd_chat(desk.build_parser().parse_args(['chat', '--direct', '--agent']))
         return client, factory, output.getvalue(), errors.getvalue()
 
     def test_actual_chat_no_double_selection_and_successful_session(self):
@@ -412,7 +412,7 @@ class AgentTests(unittest.TestCase):
              patch('agent_loop.tools.AgentBackends', return_value=self.backend), \
              patch('agent_loop.tools.AgentRegistry', return_value=self.registry), patch('presentation.enabled', return_value=False), \
              contextlib.redirect_stdout(io.StringIO()):
-            result = desk.cmd_ask(desk.build_parser().parse_args(['ask', '--agent', 'Calculate discount']))
+            result = desk.cmd_ask(desk.build_parser().parse_args(['ask', '--direct', '--agent', 'Calculate discount']))
         self.assertTrue(result['accepted']); self.assertEqual(result['provider_requests'], 2)
         self.assertEqual(client.converse_stream.call_args.kwargs['modelId'], 'task-kimi')
 

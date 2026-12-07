@@ -170,7 +170,7 @@ class ToolActivityTests(Offline):
                      patch.object(desk, 'make_client', return_value=client), \
                      patch('agent_loop.tools.AgentRegistry', return_value=fixtures.AgentRegistry(backends=fixtures.AgentBackends(), log_path=self.folder/'rich.jsonl')), \
                      contextlib.redirect_stdout(io.StringIO()):
-                    desk.cmd_chat(desk.build_parser().parse_args(['chat', '--model', 'offline']))
+                    desk.cmd_chat(desk.build_parser().parse_args(['chat', '--direct', '--model', 'offline']))
                 rendered = console.export_text()
                 self.assertIn('Tool · Calculator · Running', rendered)
                 self.assertIn('Tool · Calculator · Completed', rendered)

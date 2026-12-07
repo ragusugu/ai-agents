@@ -135,7 +135,12 @@ def chat(args):
         read=chat_reader(lambda:commands)
         pending_source=None
         if connection.state.get('pending'):
-            print('A prior request needs desk service reconnect or job status before a new message.')
+            pending=connection.state['pending']
+            current=connection.job(pending['job_id']) if pending.get('job_id') else None
+            if current and current['status'] in {'complete','failed','cancelled'}:
+                print('Recovered previous '+current['status']+' request from the service; no request was resent.')
+                connection.events(pending['job_id'],pending=pending,on_event=print_event)
+            else:print('A prior request needs desk service reconnect or job status before a new message.')
         while True:
             try:line=read('You › ').strip()
             except EOFError:print();break
