@@ -233,10 +233,44 @@ class Store:
         with self.tx(p) as c:
             self._fence(c,uid(job),lease)
             c.execute('UPDATE sugan_jobs SET checkpoint=%s,updated_at=now() WHERE id=%s',(j(data),uid(job)))
+
+    @staticmethod
+    def _usage_totals(c,p,job,session=None):
+        # Use the settled gateway ledger, including work before a restart.
+        # The literal UUID prefix and tenant/user predicates exclude other jobs.
+        selector = "u.request_key LIKE %s"
+        parameters = [p.tenant,p.user,'job:'+job+':%']
+        if session is not None:
+            selector = """EXISTS (SELECT 1 FROM sugan_jobs prior
+                WHERE prior.tenant_id=u.tenant_id AND prior.user_id=u.user_id
+                AND prior.kind='chat' AND (prior.status='complete' OR prior.id=%s)
+                AND prior.payload->>'session_id'=%s
+                AND u.request_key LIKE 'job:'||prior.id::text||':%%')"""
+            parameters = [p.tenant,p.user,job,session]
+        row=c.execute(f"""SELECT coalesce(sum(input_tokens),0) AS input_tokens,
+            coalesce(sum(output_tokens),0) AS output_tokens,
+            coalesce(sum(cache_read_tokens),0) AS cache_read_tokens,
+            coalesce(sum(cache_write_tokens),0) AS cache_write_tokens,
+            coalesce(sum(cost),0) AS cost,
+            count(*) FILTER (WHERE state IN ('settled','settled_overrun')) AS reported_requests,
+            count(*) FILTER (WHERE state IN ('reserved','unknown')) AS pending_requests
+            FROM sugan_usage u WHERE tenant_id=%s AND user_id=%s AND {selector}""",parameters).fetchone()
+        return {key: str(value) if key=='cost' else int(value) for key,value in row.items()}
+
+    @classmethod
+    def _completion_metrics(cls,c,p,job,session=None):
+        timing=c.execute("""SELECT extract(epoch FROM clock_timestamp()-created_at) AS elapsed
+            FROM sugan_jobs WHERE id=%s AND tenant_id=%s AND user_id=%s""",(job,p.tenant,p.user)).fetchone()
+        metrics={'elapsed_seconds':max(0.0,float(timing['elapsed'])), 'usage':cls._usage_totals(c,p,job)}
+        if session is not None:
+            metrics['session_usage']=cls._usage_totals(c,p,job,session)
+        return metrics
+
     def finish(self,p,job,result,lease,*,status='complete'):
         if status not in {'complete','failed','cancelled'}:raise DeskError('Invalid terminal job state.')
         with self.tx(p) as c:
             self._fence(c,uid(job),lease)
+            result={**result,'metrics':self._completion_metrics(c,p,uid(job))}
             c.execute('UPDATE sugan_jobs SET status=%s,result=%s,updated_at=now() WHERE id=%s',(status,j(result),uid(job)))
             self._event(c,p,uid(job),'final',{'status':status,'result':result})
             self._observe(c,p,uid(job),status,result)
@@ -255,6 +289,7 @@ class Store:
             messages=accepted_messages(row['messages'],question,answer)
             c.execute('UPDATE sugan_sessions SET messages=%s,state=%s WHERE id=%s',(j(messages),j(state or {}),session_id))
             result={'accepted':True,'text':answer,'session_id':session_id,'state':state or {}}
+            result['metrics']=self._completion_metrics(c,p,identifier,session_id)
             c.execute("UPDATE sugan_jobs SET status='complete',result=%s,updated_at=now() WHERE id=%s",(j(result),identifier))
             self._event(c,p,identifier,'final',{'status':'complete','result':result})
             self._observe(c,p,identifier,'complete',result)

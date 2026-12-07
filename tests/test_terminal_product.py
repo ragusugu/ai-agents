@@ -1,6 +1,7 @@
 """Real terminal subprocess -> authenticated API -> workers/gateway/MCP/Postgres."""
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -57,6 +58,16 @@ class TerminalProduct(unittest.TestCase):
         self.assertNotIn(self.stack.client.headers['authorization'][7:],result.stdout)
         return result
     def test_real_terminal_login_stream_followup_save_reset_load_and_exit(self):
+        # The default fake model reports zero usage. Exercise nonzero uncached
+        # and cached input and verify they make it through the real ledger.
+        stream=self.stack.backend.stream
+        def counted(payload):
+            for event in stream(payload):
+                if 'metadata' in event:
+                    event['metadata']['usage']={'inputTokens':123,'outputTokens':45,
+                        'cacheReadInputTokens':10,'cacheWriteInputTokens':2,'totalTokens':180}
+                yield event
+        self.stack.backend.stream=counted
         self.login()
         result=self.cli('chat','--client-state',str(self.state),input='Check order MS-10422.\n/save terminal_case\n/reset\n/load terminal_case\nWhat is its status?\n/exit\n')
         self.assertEqual(result.returncode,0,result.stdout)
@@ -64,10 +75,22 @@ class TerminalProduct(unittest.TestCase):
         self.assertGreaterEqual(result.stdout.count('MS-10422'),2,result.stdout)
         self.assertIn('delayed',result.stdout);self.assertIn('Loaded terminal_case',result.stdout)
         self.assertIn('Tool · tenant__get_order · Completed',result.stdout)
+        self.assertEqual(result.stdout.count('Usage · Input '),2,result.stdout)
+        self.assertEqual(result.stdout.count('Session total · Input '),2,result.stdout)
+        self.assertIn('Service latency ',result.stdout)
+        self.assertIn('Usage · Input 405 tokens | Output 135 tokens | Cache read 30 / write 6',result.stdout)
+        self.assertIn('Session total · Input 810 tokens | Output 270 tokens',result.stdout)
         connection=Client(self.origin,directory=self.state)
         try:
             accepted=connection.session();self.assertEqual(len(accepted['messages']),4)
             self.assertNotIn('pending',connection.state)
+            job_id=re.findall(r'Job · ([0-9a-f-]{36})',result.stdout)[-1]
+            job=self.stack.api_store.job(self.stack.p,job_id)
+            metrics=job['result']['metrics']
+            self.assertEqual(metrics['usage']['input_tokens'],369)
+            self.assertEqual(metrics['usage']['output_tokens'],135)
+            self.assertEqual(metrics['session_usage']['input_tokens'],738)
+            self.assertGreater(metrics['elapsed_seconds'],0)
         finally:connection.close()
         self.assertEqual(self.stack.backend.calls,6)
     def test_real_cli_tenant_selection_and_logout_do_not_fall_back_to_sdk(self):
@@ -136,8 +159,10 @@ class TerminalProduct(unittest.TestCase):
         self.assertEqual(waiting.returncode,0,waiting.stdout);self.assertIn('Approval required',waiting.stdout)
         event=next(r['data'] for r in self.stack.api_store.events(p,child) if r['event']=='approval_required')
         with self.stack.api_store.tx(p) as c:self.assertEqual(c.execute('SELECT count(*) AS n FROM sugan_effects').fetchone()['n'],0)
-        approved=self.cli('service','approve',child,'--request',event['request_id'],'--action','edit','--amount','450.25','--client-state',str(self.state))
+        approved=self.cli('chat','--client-state',str(self.state),
+            input=f"/chat --decision {child} {event['request_id']} edit 450.25\n/chat --job {child}\n/exit\n")
         self.assertEqual(approved.returncode,0,approved.stdout);self.assertIn('Authenticated decision recorded',approved.stdout)
+        self.assertIn(' · complete',approved.stdout);self.assertIn('450.25',approved.stdout)
         finished=self.cli('service','job',child,'--follow','--client-state',str(self.state))
         self.assertEqual(finished.returncode,0,finished.stdout)
         self.assertIn('replaying saved events',finished.stdout)

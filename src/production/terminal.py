@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import shlex
 import sys
+import time
 from urllib.parse import urlsplit
 import uuid
 from chat_commands import CHAT_COMMANDS,ChatCommand,chat_reader,print_command_menu
@@ -45,7 +46,45 @@ def client(args):
     return Client(origin,directory=directory(args))
 
 
-def print_event(event,value):
+def print_usage(result,*,elapsed=None):
+    metrics=result.get('metrics') or {}
+    if not metrics:
+        # Older Azure releases already include the accepted turn's native usage.
+        usage=(result.get('state') or {}).get('usage') or result.get('usage') or {}
+        if not all(type(usage.get(key)) is int and usage[key]>=0 for key in ('inputTokens','outputTokens')):
+            print('\nUsage · unavailable',flush=True)
+            return
+        cached_read=usage.get('cacheReadInputTokens',0)
+        cached_write=usage.get('cacheWriteInputTokens',0)
+        parts=[f"Input {usage['inputTokens']+cached_read+cached_write:,} tokens",
+            f"Output {usage['outputTokens']:,} tokens"]
+        if cached_read or cached_write:parts.append(f'Cache read {cached_read:,} / write {cached_write:,}')
+        if elapsed is not None:parts.append(f'Terminal latency {elapsed:.2f}s')
+        parts.append('Estimated cost unavailable')
+        print('\nUsage · '+' | '.join(parts),flush=True)
+        return
+    def counters(usage):
+        cached_read=usage['cache_read_tokens']
+        cached_write=usage['cache_write_tokens']
+        parts=[f"Input {usage['input_tokens']+cached_read+cached_write:,} tokens",
+            f"Output {usage['output_tokens']:,} tokens"]
+        if cached_read or cached_write:parts.append(f'Cache read {cached_read:,} / write {cached_write:,}')
+        if usage['reported_requests']:
+            from decimal import Decimal
+            cost=Decimal(usage['cost'])
+            amount=format(cost,'.10f').rstrip('0').rstrip('.') if cost else '0.00'
+            parts.append(f'Estimated model cost USD {amount}')
+        if usage['pending_requests']:parts.append('Provider usage incomplete; known totals shown')
+        elif not usage['reported_requests']:parts.append('No provider usage recorded')
+        return parts
+    parts=counters(metrics['usage'])
+    parts.append(f"Service latency {metrics['elapsed_seconds']:.2f}s")
+    print('\nUsage · '+' | '.join(parts),flush=True)
+    if 'session_usage' in metrics:
+        print('Session total · '+' | '.join(counters(metrics['session_usage'])),flush=True)
+
+
+def print_event(event,value,*,elapsed=None):
     if event=='delta':print(value.get('text',''),end='',flush=True)
     elif event=='approval_required':
         print('\nApproval required · request '+value['request_id']+' · '+str(value.get('currency',''))+' '+str(value.get('amount','')))
@@ -61,19 +100,22 @@ def print_event(event,value):
         result=value.get('result') or {}
         if value.get('status')!='complete' or result.get('accepted') is False:
             print('\n[Draft rejected or task stopped; no successful conversation turn recorded.]',flush=True)
+        print_usage(result,elapsed=elapsed)
 
 
 def answer(connection,text,*,reconnect=False):
-    shown=[]
+    shown=False
+    started=time.monotonic()
     def event(kind,value):
-        if kind=='delta':shown.append(value.get('text',''))
-        print_event(kind,value)
+        nonlocal shown
+        if kind=='delta' and value.get('text'):shown=True
+        if kind=='final':
+            final=value.get('result') or {}
+            # A host-owned immediate handoff may have no model text deltas.
+            if final.get('accepted') and final.get('text') and not shown:print(final['text'],end='',flush=True)
+        print_event(kind,value,elapsed=None if reconnect else time.monotonic()-started)
     result=connection.ask(text,on_event=event,reconnect=reconnect)
-    if result['event']=='final':
-        final=result['data'].get('result') or {}
-        # A host-owned immediate handoff may have no model text deltas.
-        if final.get('accepted') and final.get('text') and not shown:print(final['text'],end='',flush=True)
-    print()
+    if result['event']!='final':print()
     if result.get('job_id'):print('Job · '+result['job_id'])
     return result
 
@@ -112,6 +154,49 @@ def load(connection,name):
     actual=connection.request('GET','/v1/sessions/'+identifier)
     connection.state['session_id']=identifier;connection.state.pop('pending',None);connection.persist()
     return actual
+
+
+def conversation_job(connection,text):
+    """Handle explicit human job commands without passing them to the model."""
+    words=text.split()
+    operation=words[0]
+    try:
+        if operation in {'--job','--follow'} and len(words)==2:
+            job=str(uuid.UUID(words[1]))
+            current=connection.job(job)
+            print('Job · '+job+' · '+current['status'])
+            if operation=='--follow':
+                connection.events(job,on_event=print_event)
+                current=connection.job(job)
+            if current.get('result'):
+                print(json.dumps(current['result'],ensure_ascii=False,indent=2))
+            return
+        if operation=='--decision' and len(words) in {4,5}:
+            job=str(uuid.UUID(words[1]))
+            request,action=words[2:4]
+            amount=words[4] if len(words)==5 else None
+            if action in {'approve','reject','edit'} and (action=='edit')==(amount is not None):
+                result=connection.approve(job,request,action,amount)
+                print('Authenticated decision recorded · '+str(result['decision']['action']))
+                connection.events(job,on_event=print_event)
+                current=connection.job(job)
+                print('Job · '+job+' · '+current['status'])
+                if current.get('result'):
+                    print(json.dumps(current['result'],ensure_ascii=False,indent=2))
+                return
+        if operation=='--reconnect' and len(words)==1:
+            if connection.state.get('pending'):
+                answer(connection,'',reconnect=True)
+                return
+            if connection.state.get('pending_upload'):
+                recovered=connection.recover_upload()
+                print('Recovered job · '+recovered['job_id'])
+                connection.events(recovered['job_id'],on_event=print_event)
+                return
+            raise DeskError('There is no interrupted request in this conversation.')
+    except ValueError as exc:
+        raise DeskError('Expected a server-issued job UUID.') from exc
+    raise DeskError('Use /chat --job JOB, --follow JOB, --reconnect, or --decision JOB REQUEST approve|reject|edit [AMOUNT].')
 
 
 def ask(args):
@@ -159,8 +244,12 @@ def chat(args):
                     if command=='reset':connection.new_session();print('Started a fresh conversation.');continue
                     if command in {'ask','chat'}:
                         if not arg:
-                            if command=='chat':print('Continue with your next message.');continue
+                            if command=='chat':
+                                print('Continue with your next message. Jobs: /chat --job JOB, --follow JOB, --reconnect, or --decision JOB REQUEST approve|reject|edit [AMOUNT].')
+                                continue
                             raise DeskError('/ask needs a question.')
+                        if command=='chat' and arg.startswith('--'):
+                            conversation_job(connection,arg);continue
                         answer(connection,arg);continue
                     if command=='save':print('Saved hosted session · '+str(save(connection,arg)));continue
                     if command=='load':
