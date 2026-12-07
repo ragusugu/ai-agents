@@ -37,5 +37,22 @@ class FoundryProtocol(unittest.TestCase):
         with self.assertRaises(DeskError):FoundryBackend(SimpleNamespace(foundry_endpoint='https://wrong.example/openai/v1',foundry_deployment='sugan-kimi-k31'))
         value=self.native();value['modelId']='other'
         with self.assertRaises(DeskError):payload(value,'sugan-kimi-k31',True)
+    def test_foundry_reasoning_replay_survives_without_changing_bedrock(self):
+        from model import native_replay_messages,stream_tool_turn
+        messages=[{'role':'assistant','content':[{'reasoningContent':{'reasoningText':{'text':'synthetic opaque fixture'}}},{'toolUse':{'toolUseId':'id1','name':'calculate','input':{'expression':'37/2'}}}]}]
+        self.assertEqual(len(native_replay_messages(messages,STRONG)[0]['content']),1)
+        self.assertIs(native_replay_messages(messages,STRONG,preserve_reasoning=True),messages)
+        value=self.native();value['messages']=messages
+        self.assertEqual(payload(value,'sugan-kimi-k31',True)['messages'][0]['reasoning_content'],'synthetic opaque fixture')
+        def handler(req):
+            rows=[{'choices':[{'delta':{'reasoning_content':'synthetic opaque fixture'},'finish_reason':None}]},{'choices':[{'delta':{'tool_calls':[{'index':0,'id':'id1','function':{'name':'calculate','arguments':'{"expression":"37/2"}'}}]},'finish_reason':None}]},{'choices':[{'delta':{},'finish_reason':'tool_calls'}]},{'choices':[],'usage':{'prompt_tokens':8,'completion_tokens':10}}]
+            return httpx.Response(200,text=''.join('data: '+json.dumps(r)+'\n\n' for r in rows)+'data: [DONE]\n\n')
+        backend=self.backend(handler)
+        class Native:
+            preserve_reasoning_replay=True
+            def converse_stream(self,**kwargs):return {'stream':backend.stream(kwargs)}
+        reply=stream_tool_turn(Native(),STRONG,self.native()['messages'],64,'Synthetic fixture',tool_config={})
+        self.assertEqual(reply['message']['content'][0]['reasoningContent']['reasoningText']['text'],'synthetic opaque fixture')
+        self.assertEqual(reply['message']['content'][1]['toolUse']['toolUseId'],'id1')
 
 if __name__=='__main__':unittest.main()

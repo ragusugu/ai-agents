@@ -48,7 +48,7 @@ resource subnet 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' = {
   properties: {
     addressPrefix: '10.82.1.0/24'
     networkSecurityGroup: { id: nsg.id }
-    serviceEndpoints: [{ service: 'Microsoft.CognitiveServices' }]
+    serviceEndpoints: [{ service: 'Microsoft.CognitiveServices' }, { service: 'Microsoft.KeyVault' }]
   }
 }
 resource ip 'Microsoft.Network/publicIPAddresses@2024-05-01' = {
@@ -66,11 +66,15 @@ resource nic 'Microsoft.Network/networkInterfaces@2024-05-01' = {
     ipConfigurations: [{ name: 'primary', properties: { subnet: { id: subnet.id }, privateIPAllocationMethod: 'Dynamic', publicIPAddress: { id: ip.id } } }]
   }
 }
+resource bootstrapIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: 'sugan-desk-bootstrap'
+  location: location
+}
 resource vm 'Microsoft.Compute/virtualMachines@2024-07-01' = {
   name: '${prefix}-vm'
   location: location
   tags: tags
-  identity: { type: 'SystemAssigned' }
+  identity: { type: 'SystemAssigned, UserAssigned', userAssignedIdentities: { '${bootstrapIdentity.id}': {} } }
   properties: {
     hardwareProfile: { vmSize: vmSize }
     osProfile: {

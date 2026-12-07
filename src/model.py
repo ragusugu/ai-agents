@@ -322,9 +322,9 @@ def supports_agent_cache(model):
         r'(?:^|[./:])anthropic\.claude-sonnet-5-5(?::[0-9]+)?$', model) is not None
 
 
-def native_replay_messages(messages, model):
+def native_replay_messages(messages, model, *, preserve_reasoning=False):
     """Kimi's Converse adapter rejects prior reasoning; other replay stays exact."""
-    if not isinstance(model, str) or not re.search(r'(?:^|[./:])moonshotai\.kimi-k3\.1(?::[0-9]+)?$', model):
+    if preserve_reasoning is True or not isinstance(model, str) or not re.search(r'(?:^|[./:])moonshotai\.kimi-k3\.1(?::[0-9]+)?$', model):
         return messages
     from copy import deepcopy
     prepared = deepcopy(messages)
@@ -363,7 +363,7 @@ def stream_tool_turn(client, model, messages, max_tokens, system_prompt, *, tool
             tool_config['tools'].append({'cachePoint': {'type': 'default'}})
         if deadline_monotonic is not None and time.monotonic() >= deadline_monotonic:
             raise DeskError('Agent deadline reached before native request.')
-        prepared_messages = native_replay_messages(messages, model)
+        prepared_messages = native_replay_messages(messages, model,preserve_reasoning=getattr(client,'preserve_reasoning_replay',False) is True)
         if on_request is not None: on_request()
         response = client.converse_stream(modelId=model, messages=prepared_messages,
             system=system, toolConfig=tool_config, inferenceConfig=inference,

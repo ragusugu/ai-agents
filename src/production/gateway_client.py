@@ -28,6 +28,7 @@ class NativeStream:
 class GatewayClient:
     def __init__(self, settings, principal, prefix, *, purpose='chat', counter=0, client=None):
         self.settings = settings; self.principal = principal; self.prefix = prefix
+        self.preserve_reasoning_replay=settings.provider_mode=='foundry'
         self.purpose = purpose; self.counter = counter; self.owned = client is None
         self.http = client or httpx.Client(timeout=httpx.Timeout(120, connect=10), trust_env=False, follow_redirects=False)
         self.meta = SimpleNamespace(endpoint_url=settings.gateway_url,

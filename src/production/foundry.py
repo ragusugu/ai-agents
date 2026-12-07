@@ -49,6 +49,8 @@ def payload(native,deployment,stream):
             calls=[{'id':b['toolUse']['toolUseId'],'type':'function','function':{'name':b['toolUse']['name'],
                 'arguments':json.dumps(b['toolUse']['input'],ensure_ascii=False,allow_nan=False)}} for b in blocks if 'toolUse' in b]
             row={'role':'assistant','content':text or None}
+            reasoning=''.join(b.get('reasoningContent',{}).get('reasoningText',{}).get('text','') for b in blocks)
+            if reasoning:row['reasoning_content']=reasoning
             if calls:row['tool_calls']=calls
             messages.append(row)
         else:
@@ -105,6 +107,7 @@ class FoundryBackend:
         response=self.request(native,False)
         try:
             value=response.json();choice=value['choices'][0];message=choice['message'];content=[]
+            if message.get('reasoning_content'):content.append({'reasoningContent':{'reasoningText':{'text':message['reasoning_content']}}})
             if message.get('content'):content.append({'text':message['content']})
             for call in message.get('tool_calls',[]):content.append({'toolUse':{'toolUseId':call['id'],'name':call['function']['name'],'input':json.loads(call['function']['arguments'])}})
             return {'output':{'message':{'role':'assistant','content':content}},'stopReason':stop(choice['finish_reason']),
@@ -113,7 +116,7 @@ class FoundryBackend:
     def stream(self,native):
         response=self.request(native,True)
         def source():
-            started=time.monotonic();size=0;text_index=None;count=0;calls={};finished=False;metered=False;done=False
+            started=time.monotonic();size=0;text_index=None;reason_index=None;count=0;calls={};finished=False;metered=False;done=False
             try:
                 yield {'messageStart':{'role':'assistant'}}
                 for line in response.iter_lines():
@@ -126,6 +129,10 @@ class FoundryBackend:
                     for choice in value.get('choices',[]):
                         if choice.get('index',0)!=0:raise DeskError('Multiple Foundry choices rejected.')
                         delta=choice.get('delta') or {}
+                        if delta.get('reasoning_content'):
+                            if finished:raise DeskError('Foundry reasoning after completion.')
+                            if reason_index is None:reason_index=count;count+=1
+                            yield {'contentBlockDelta':{'contentBlockIndex':reason_index,'delta':{'reasoningContent':{'text':delta['reasoning_content']}}}}
                         if delta.get('content'):
                             if finished:raise DeskError('Foundry content after completion.')
                             if text_index is None:text_index=count;count+=1
@@ -138,7 +145,7 @@ class FoundryBackend:
                         reason=choice.get('finish_reason')
                         if reason:
                             if finished:raise DeskError('Duplicate Foundry completion.')
-                            if text_index is not None:yield {'contentBlockStop':{'contentBlockIndex':text_index}}
+                            for index in sorted(i for i in (reason_index,text_index) if i is not None):yield {'contentBlockStop':{'contentBlockIndex':index}}
                             for key in sorted(calls):
                                 call=calls[key];index=count;count+=1
                                 yield {'contentBlockStart':{'contentBlockIndex':index,'start':{'toolUse':{'toolUseId':call['id'],'name':call['name']}}}}
