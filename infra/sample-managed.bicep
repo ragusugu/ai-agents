@@ -107,7 +107,6 @@ resource pg 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
     administratorLogin: 'sugan_admin'
     administratorLoginPassword: pgAdminPassword
     version: '17'
-    availabilityZone: '2'
     createMode: 'Default'
     highAvailability: { mode: 'Disabled' }
     storage: { storageSizeGB: 32, autoGrow: 'Disabled' }

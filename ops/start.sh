@@ -40,9 +40,13 @@ PY
 docker run --rm --network host --read-only --tmpfs /tmp --entrypoint python \
   --mount "type=bind,source=$DESK_SECRETS_ROOT/admin.env,target=/run/admin.env,readonly" \
   "$DESK_IMAGE" /opt/desk/ops/release.py bootstrap --admin-file /run/admin.env --name "$release_name"
-docker run --rm --network host --read-only --tmpfs /tmp --entrypoint python \
-  --mount "type=bind,source=$DESK_SECRETS_ROOT,target=/run/secrets,readonly" \
-  "$DESK_IMAGE" /opt/desk/ops/runtime_bootstrap.py owner
+if test "$DESK_DATA_PROFILE" != managed-sample; then
+  docker run --rm --network host --read-only --tmpfs /tmp --entrypoint python \
+    --mount "type=bind,source=$DESK_SECRETS_ROOT,target=/run/secrets,readonly" \
+    "$DESK_IMAGE" /opt/desk/ops/runtime_bootstrap.py owner
+fi
+# Managed migration preserves the verified source memberships. Reboot must not
+# bootstrap a user or need a superuser bypass of forced row security.
 # Start authenticated readers and TLS first, then source-review discovered schemas.
 docker compose -p sugan-desk -f "$root/ops/compose.yaml" up -d --pull never mcp1 mcp2 balancer gateway api1 api2 edge
 ready=false
