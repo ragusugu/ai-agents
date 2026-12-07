@@ -19,7 +19,8 @@ class Worker:
     def __init__(self,settings,*,store=None,tenant=None,identity=None,plain_chat=False):
         self.settings=settings;self.owned=store is None;self.tenant=tenant
         self.plain_chat=plain_chat  # Explicit integration fixture surface; service entry point uses the guarded agent.
-        self.store=store or Store(settings.database_url,worker_dsn=settings.worker_database_url or settings.database_url)
+        self.store=store or Store(settings.database_url,worker_dsn=settings.worker_database_url or settings.database_url,
+            max_size=settings.database_pool_size,worker_max_size=settings.worker_database_pool_size)
         self.identity=identity or 'sugan-worker-'+uuid.uuid4().hex
         self.wake=redis.Redis.from_url(settings.redis_url,socket_timeout=2,socket_connect_timeout=1)
         self.handlers={'chat':self.chat,'refund':self.refund,'audit':self.audit,'ingest':self.ingest,'extract':self.extract}

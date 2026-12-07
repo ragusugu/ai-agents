@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import re
 import sys
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit,parse_qs
 import uuid
 
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'src'))
@@ -16,7 +16,8 @@ TENANT='2b127c7d-1a0b-4e98-8e9e-d333a2c78ba7'
 
 def public_config(value):
     required={'subscription','resource_group','location','public_host','image','postgres_image','redis_image','caddy_image','state_root','secrets_root','foundry_endpoint','foundry_deployment'}
-    if set(value)!=required:raise ValueError('Deployment configuration keys differ from the closed contract.')
+    if set(value) not in (required,required|{'data_profile'}):raise ValueError('Deployment configuration keys differ from the closed contract.')
+    if 'data_profile' in value and value['data_profile']!='managed-sample':raise ValueError('Unreviewed data profile.')
     if (value['subscription'],value['resource_group'],value['location'])!=(SUBSCRIPTION,GROUP,'eastus'):
         raise ValueError('Deployment target differs from the human-approved planning target.')
     if not re.fullmatch(r'sugan[a-z0-9-]{0,57}\.eastus\.cloudapp\.azure\.com',value['public_host']):raise ValueError('A reviewed sugan East US DNS label is required.')
@@ -53,15 +54,25 @@ def inspect(value,*,secret_root=None):
                 if cfg.api_scope!='api://'+cfg.audience+'/Desk.Access':raise ValueError('Terminal delegated scope differs from API audience.')
             if component=='worker':
                 if not re.fullmatch(r'sha256:[0-9a-f]{64}',cfg.sandbox_image):raise ValueError('An approved local sandbox image content ID is required.')
-                if str(cfg.root)!=value['state_root']+'/'+role:raise ValueError('Worker host/container work paths must be identical for safe Docker bind mounts.')
+                if cfg.root.as_posix()!=value['state_root']+'/'+role:raise ValueError('Worker host/container work paths must be identical for safe Docker bind mounts.')
                 if cfg.mcp_review!='/run/secrets/mcp-review.json':raise ValueError('A deployment-reviewed MCP manifest is mandatory.')
             dsn=urlsplit(cfg.database_url)
             expected='sugan_worker' if component=='worker' else 'sugan_'+component
-            if dsn.scheme not in {'postgresql','postgres'} or dsn.hostname!='127.0.0.1' or dsn.username!=expected or not dsn.password or dsn.path!='/sugan_desk':
-                raise ValueError('Use the scoped local PostgreSQL role, never the administrator credential.')
+            managed=value.get('data_profile')=='managed-sample'
+            host='sugan-desk-pg-sample-d35d78a9.postgres.database.azure.com' if managed else '127.0.0.1'
+            if dsn.scheme not in {'postgresql','postgres'} or dsn.hostname!=host or dsn.username!=expected or not dsn.password or dsn.path!='/sugan_desk':
+                raise ValueError('Use the reviewed scoped PostgreSQL role, never the administrator credential.')
+            if managed:
+                query=parse_qs(dsn.query)
+                cache=urlsplit(cfg.redis_url);cq=parse_qs(cache.query)
+                if query.get('sslmode')!=['verify-full'] or query.get('sslrootcert')!=['/etc/ssl/certs/ca-certificates.crt']:raise ValueError('Managed database TLS verification required.')
+                if cache.scheme!='rediss' or cache.hostname!='sugan-desk-redis-sample-d35d78a9.eastus2.redis.azure.net' or cache.port!=10000 or cache.path!='/0' or not cache.password or cq.get('ssl_cert_reqs')!=['required'] or cq.get('ssl_check_hostname')!=['true']:raise ValueError('Reviewed managed Redis TLS destination required.')
+                if cfg.database_pool_size>2 or cfg.worker_database_pool_size>1 or cfg.worker_concurrency>1:raise ValueError('Managed sample connection/concurrency budget exceeded.')
             checks.append(role+': closed production identity/routing/storage settings')
         except Exception as exc:blockers.append(role+': '+type(exc).__name__+'; configuration missing or fails the closed production contract')
-    for name in ('postgres-password','redis.conf','internal-signing.pem','internal-public.pem','mcp-review.json','admin.env','database-roles.json'):
+    required_secrets=('internal-signing.pem','internal-public.pem','mcp-review.json','admin.env','database-roles.json')
+    if value.get('data_profile')!='managed-sample':required_secrets+=('postgres-password','redis.conf')
+    for name in required_secrets:
         path=secrets/name
         if not path.is_file() or path.is_symlink() or path.is_junction():blockers.append('Missing/untrusted runtime secret artifact: '+name)
     for name in ('aws-config','workload.crt','workload.key','credentials'):

@@ -10,8 +10,8 @@ RUN python -m pip install --no-cache-dir -r requirements.txt && python -m pip ch
 COPY src/ ./src/
 COPY skills/ ./skills/
 COPY AGENTS.md ./
-COPY tests/test_session_integrity.py tests/test_gateway_protocol.py tests/test_release_contract.py ./tests/
+COPY tests/test_session_integrity.py tests/test_gateway_protocol.py tests/test_release_contract.py tests/test_managed_deployment.py ./tests/
 COPY .desk/models/ ./.desk/models/
-COPY ops/entrypoint.py ops/preflight.py ops/migrate.py ops/release.py ops/runtime_prepare.py ops/runtime_bootstrap.py ./ops/
+COPY ops/entrypoint.py ops/preflight.py ops/migrate.py ops/release.py ops/runtime_prepare.py ops/managed_prepare.py ops/runtime_bootstrap.py ./ops/
 RUN python -m compileall -q src skills ops && python -m pip freeze > /opt/desk/installed-runtime.txt
 ENTRYPOINT ["python","-B","-X","utf8","/opt/desk/ops/entrypoint.py"]

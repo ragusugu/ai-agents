@@ -18,7 +18,7 @@ from production.releases import Releases
 
 def create_app(settings,*,store=None):
     owned=store is None
-    store=store or Store(settings.database_url)
+    store=store or Store(settings.database_url,max_size=settings.database_pool_size)
     auth=Authenticator(store,issuer=settings.issuer,audience=settings.audience,jwks_url=settings.jwks_url,
         local_key=settings.local_auth_key,allow_local=settings.environment=='local')
     wake=redis.Redis.from_url(settings.redis_url,socket_timeout=1,socket_connect_timeout=1)

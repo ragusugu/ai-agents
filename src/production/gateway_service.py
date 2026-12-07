@@ -20,7 +20,7 @@ from production.releases import Releases
 def create_app(settings, *, store=None, backends=None, profiles=None):
     owned = store is None
     owned_backends=backends is None
-    store = store or Store(settings.gateway_database_url or settings.database_url)
+    store = store or Store(settings.gateway_database_url or settings.database_url,max_size=settings.database_pool_size)
     if backends is None: backends, profiles = configured_backends(settings)
     gateway = Gateway(store, backends, profiles=profiles)
     releases=Releases(store,allow_initial=settings.environment=='local',namespace=settings.release_namespace)

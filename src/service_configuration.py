@@ -23,6 +23,8 @@ class Settings:
     role:str='api'
     mcp_url:str='http://127.0.0.1:8874/mcp'
     worker_concurrency:int=2
+    database_pool_size:int=20
+    worker_database_pool_size:int=8
     lease_seconds:int=45
     mcp_review:str=''
     release_namespace:str='desk'
@@ -42,6 +44,8 @@ class Settings:
         if self.role in {'api','worker'} and not self.internal_key:raise DeskError('Internal signing credential is missing.')
         if type(self.worker_concurrency)is not int or not 1<=self.worker_concurrency<=8 or type(self.lease_seconds)is not int or not 2<=self.lease_seconds<=120:
             raise DeskError('Service worker/lease bounds rejected.')
+        if type(self.database_pool_size)is not int or not 1<=self.database_pool_size<=20 or type(self.worker_database_pool_size)is not int or not 1<=self.worker_database_pool_size<=8:
+            raise DeskError('Service database pool bounds rejected.')
         from urllib.parse import urlsplit
         for value in [self.gateway_url,self.mcp_url]:
             parsed=urlsplit(value)
@@ -69,4 +73,5 @@ class Settings:
             public_client_id=values.get('DESK_PUBLIC_CLIENT_ID',''),api_scope=values.get('DESK_API_SCOPE',''),
             sandbox_image=values.get('DESK_SANDBOX_IMAGE',''),docker_executable=values.get('DESK_DOCKER',''),
             worker_concurrency=int(values.get('DESK_WORKER_CONCURRENCY','2')),lease_seconds=int(values.get('DESK_LEASE_SECONDS','45')),
+            database_pool_size=int(values.get('DESK_DATABASE_POOL_SIZE','20')),worker_database_pool_size=int(values.get('DESK_WORKER_DATABASE_POOL_SIZE','8')),
             foundry_endpoint=values.get('DESK_FOUNDRY_ENDPOINT',''),foundry_deployment=values.get('DESK_FOUNDRY_DEPLOYMENT','sugan-kimi-k31'))

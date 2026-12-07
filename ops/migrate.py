@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import sys
 import time
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit,parse_qs
 
 import psycopg
 from psycopg import sql
@@ -48,7 +48,9 @@ def main():
     if any(p.is_symlink() for p in (source,roles)):raise ValueError('Linked administrative files rejected.')
     values=dict(line.split('=',1) for line in source.read_text().splitlines() if line and not line.startswith('#'))
     dsn=values['DESK_DATABASE_URL'];target=urlsplit(dsn)
-    if target.hostname!='127.0.0.1' or target.path!='/sugan_desk' or target.username!='sugan_admin':raise ValueError('Unreviewed administrative database target.')
+    managed=target.hostname=='sugan-desk-pg-sample-d35d78a9.postgres.database.azure.com'
+    if (target.hostname!='127.0.0.1' and not managed) or target.path!='/sugan_desk' or target.username!='sugan_admin':raise ValueError('Unreviewed administrative database target.')
+    if managed and (parse_qs(target.query).get('sslmode')!=['verify-full'] or parse_qs(target.query).get('sslrootcert')!=['/etc/ssl/certs/ca-certificates.crt']):raise ValueError('Managed PostgreSQL requires verified TLS.')
     passwords=json.loads(roles.read_text())
     for attempt in range(20):
         try:connection=psycopg.connect(dsn,autocommit=True,connect_timeout=2);break

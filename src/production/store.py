@@ -28,9 +28,11 @@ def accepted_messages(previous,question,answer):
     return messages
 
 class Store:
-    def __init__(self,dsn,*,worker_dsn=None,max_size=20):
+    def __init__(self,dsn,*,worker_dsn=None,max_size=20,worker_max_size=8):
+        if type(max_size)is not int or not 1<=max_size<=20 or type(worker_max_size)is not int or not 1<=worker_max_size<=8:
+            raise ValueError('Database pool bounds rejected.')
         self.pool=ConnectionPool(dsn,min_size=1,max_size=max_size,kwargs={'autocommit':True,'row_factory':dict_row},open=True)
-        self.worker_pool=ConnectionPool(worker_dsn,min_size=1,max_size=8,kwargs={'autocommit':True,'row_factory':dict_row},open=True) if worker_dsn else None
+        self.worker_pool=ConnectionPool(worker_dsn,min_size=1,max_size=worker_max_size,kwargs={'autocommit':True,'row_factory':dict_row},open=True) if worker_dsn else None
         self.pool.wait(timeout=15)
     def close(self):
         self.pool.close()

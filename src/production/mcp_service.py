@@ -211,7 +211,7 @@ def create_server(settings, *, store=None, embeddings=None,reranker=None):
     from mcp.server.mcpserver.utilities.func_metadata import ArgModelBase
     from mcp_types import CallToolResult,TextContent,ToolAnnotations
     from mcp_client.registry import META_KEY
-    store = store or Store(settings.database_url)
+    store = store or Store(settings.database_url,max_size=settings.database_pool_size)
     verifier = Verifier(settings, store); service = ReadService(store, embeddings,reranker)
 
     async def guard(ctx, call_next):
