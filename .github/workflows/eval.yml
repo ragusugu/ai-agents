@@ -11,6 +11,9 @@ jobs:
         with:
           python-version: '3.13'
       - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -p test_release_contract.py -v
+      - run: python -m unittest discover -s tests -p test_gateway_protocol.py -v
+      - run: python -m unittest discover -s tests -p test_session_integrity.py -v
       - run: python src/desk.py eval --offline --trials 3 --output-dir .desk/ci-eval
       - run: python -m unittest discover -s challenges/challenge14 -p 'test_*.py' -v
       - run: python src/desk.py eval --offline --suite security --output-dir .desk/ci-security

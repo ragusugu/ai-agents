@@ -1,0 +1,28 @@
+{$DESK_PUBLIC_HOST} {
+    header X-Content-Type-Options nosniff
+    header Referrer-Policy no-referrer
+    header -Server
+    request_body {
+        max_size 16MB
+    }
+    # Internal routes require their own short-lived service assertions; a
+    # public bearer token cannot become a gateway/MCP service assertion.
+    handle_path /internal/gateway/* {
+        reverse_proxy 127.0.0.1:8871 {
+            flush_interval -1
+        }
+    }
+    handle /mcp {
+        reverse_proxy 127.0.0.1:8874 {
+            flush_interval -1
+        }
+    }
+    handle {
+        reverse_proxy 127.0.0.1:8870 127.0.0.1:8876 {
+            lb_policy round_robin
+            health_uri /health
+            health_interval 5s
+            flush_interval -1
+        }
+    }
+}

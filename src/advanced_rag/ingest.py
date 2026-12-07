@@ -55,9 +55,11 @@ def inspect_snapshot(store, config):
     return files, records, provenance
 
 
-def ingest_sources(source, *, kind="policy", strategy="structure", db_dir=None, embedder=None, reset=False, progress=None):
+def ingest_sources(source, *, kind="policy", strategy="structure", db_dir=None, embedder=None, reset=False, progress=None,
+                   store=None,source_identity=None):
     start = time.perf_counter()
     source_path, directory = project_path(source), advanced_directory(db_dir)
+    identity=str(source_identity).rstrip('/') if source_identity is not None else None
     def emit(kind, message):
         if progress:
             progress(dict(kind=kind, message=message))
@@ -78,18 +80,18 @@ def ingest_sources(source, *, kind="policy", strategy="structure", db_dir=None, 
                        else catalog_chunks(s, catalog_rows, embedder.tokenizer)) for s in sources}
     try:
         with ingest_lock(directory):
-            store = PolicyStore(directory)
+            store = store if store is not None else PolicyStore(directory)
             if reset:
                 previous, records = store.inspect(config, reset=True)
             else:
                 previous, records, _ = inspect_snapshot(store, config)
             selected = {s.name for s in sources}
             removed = {name for name, entry in previous.items() if source_path.is_dir()
-                       and project_path(entry["source_path"]).parent == source_path and name not in selected}
+                       and (entry['source_path'].rsplit('/',1)[0]==identity if identity is not None else project_path(entry["source_path"]).parent==source_path) and name not in selected}
             files = {name: entry for name, entry in previous.items() if name not in removed}
             changed, updated, unchanged, embedded = [], 0, 0, 0
             for s in sources:
-                path = str(source_path / s.name if source_path.is_dir() else source_path)
+                path = (identity+'/'+s.name if source_path.is_dir() else identity) if identity is not None else str(source_path/s.name if source_path.is_dir() else source_path)
                 old = previous.get(s.name)
                 if old and old["source_path"] != path:
                     raise DeskError(f"Filename collision for {s.name}; use a distinct source name/index.")

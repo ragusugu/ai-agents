@@ -7,9 +7,6 @@ from typing import Literal
 from pydantic import Field
 from model import DeskError
 from .contracts import Contract, money
-from .adapters import Business, BedrockJudge
-from .store import Store
-from .engine import Workflow
 
 ROOT=Path(__file__).resolve().parents[2]
 
@@ -37,6 +34,10 @@ def tool_spec():
 
 
 def dispatch(tool,user_input,state,*,root=None,business=None,judge=None):
+    # Tool discovery and ordinary chat do not execute the workflow graph.
+    from .adapters import Business, BedrockJudge
+    from .store import Store
+    from .engine import Workflow
     args=RefundInput.model_validate(tool['input'])
     root=Path(root or ROOT/'.desk/refunds')
     workflow_state=state.setdefault('workflow_state',{})

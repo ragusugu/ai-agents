@@ -13,7 +13,7 @@ from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTrace
 ALLOWED={'gen_ai.operation.name','gen_ai.provider.name','gen_ai.request.model','gen_ai.agent.name','gen_ai.tool.name',
 'gen_ai.usage.input_tokens','gen_ai.usage.output_tokens','gen_ai.usage.cache_read.input_tokens','gen_ai.usage.cache_creation.input_tokens',
 'desk.operation.name','desk.case.id','desk.trial','desk.execution.mode','desk.prompt.version','desk.grade.code_passed','desk.grade.judge_passed','desk.grade.failure_mode',
-'desk.worker.id','desk.workflow.node','desk.cost.usd','desk.usage.incomplete','desk.approval.status','desk.tool.call_id','desk.task.kind','server.address','error.type'}
+'desk.worker.id','desk.job.id','desk.workflow.node','desk.cost.usd','desk.usage.incomplete','desk.approval.status','desk.tool.call_id','desk.task.kind','server.address','error.type'}
 
 
 def scalar(value):

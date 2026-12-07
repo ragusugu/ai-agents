@@ -16,8 +16,13 @@ from model import DeskError
 
 
 class Connections:
-    def __init__(self, config):
+    def __init__(self, config, *, http_auth=None):
         self.config = config
+        # Auth objects belong to this connection, never to process environment.
+        # This also permits refreshing short-lived delegated service assertions.
+        self.http_auth = dict(http_auth or {})
+        if set(self.http_auth) - set(config.servers):
+            raise DeskError('HTTP authentication names an unknown MCP server.')
         self.timeout = config.timeout_seconds
         self.inbox = queue.Queue()
         self.ready = Future()
@@ -52,9 +57,13 @@ class Connections:
             transport = stdio_client(params, errlog=errlog)
         else:
             import os
+            auth = self.http_auth.get(alias)
+            if auth is not None and server.bearer_env:
+                raise DeskError('MCP HTTP authentication must have one explicit source.')
             headers = {'Authorization': 'Bearer '+os.environ[server.bearer_env]} if server.bearer_env else {}
             http = await stack.enter_async_context(httpx2.AsyncClient(headers=headers,
-                timeout=httpx2.Timeout(self.timeout), follow_redirects=False))
+                auth=auth, timeout=httpx2.Timeout(self.timeout), follow_redirects=False,
+                trust_env=False))
             transport = streamable_http_client(server.url, http_client=http, terminate_on_close=False)
         client = await stack.enter_async_context(Client(transport,
             mode='auto' if server.allow_legacy else '2026-07-28',

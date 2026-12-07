@@ -1,5 +1,5 @@
 """Explicit LangGraph refund process with durable human interruption."""
-from contextlib import ExitStack
+from contextlib import contextmanager
 from copy import deepcopy
 from decimal import Decimal
 import json
@@ -49,8 +49,10 @@ class State(TypedDict, total=False):
 
 
 class Workflow:
-    def __init__(self, root, business, judge, *, threshold='500.00', after_refund=None, authority=None):
-        self.store, self.business, self.judge = Store(root), business, judge
+    def __init__(self, root, business, judge, *, threshold='500.00', after_refund=None, authority=None,
+                 store=None, checkpoint_factory=None, lock_factory=None):
+        self.store, self.business, self.judge = store if store is not None else Store(root), business, judge
+        self.checkpoint_factory, self.lock_factory = checkpoint_factory, lock_factory
         self.threshold = money(threshold)
         self.after_refund = after_refund
         self.authority = authority
@@ -203,18 +205,24 @@ class Workflow:
         graph.add_edge('revise','draft'); graph.add_edge('notify',END); graph.add_edge('reject',END)
         return graph.compile(checkpointer=saver)
 
+    @contextmanager
+    def checkpoint_saver(self):
+        if self.checkpoint_factory is not None:
+            with self.checkpoint_factory() as saver:yield saver
+            return
+        db=sqlite3.connect(self.store.path,check_same_thread=False,timeout=5)
+        try:
+            db.execute('PRAGMA synchronous=FULL')
+            yield SqliteSaver(db,serde=JsonPlusSerializer(pickle_fallback=False,allowed_msgpack_modules=[]))
+        finally:db.close()
+
     def invoke(self, run, *, request=None, decision=None, **inputs):
         if not re.fullmatch('[0-9a-f]{32}', run):
             raise DeskError('Run ID must be 32 hexadecimal characters.')
-        journal = Journal(self.store.root/'locks', run)
-        with journal.exclusive(), ExitStack() as stack:
+        exclusive = self.lock_factory(run) if self.lock_factory else Journal(self.store.root/'locks', run).exclusive()
+        with exclusive, self.checkpoint_saver() as saver:
             self.store.bind(run, self.binding, create=request is not None)
             self.store.assert_settled(run)
-            # Checkpoint worker threads share this dedicated connection.
-            db = sqlite3.connect(self.store.path, check_same_thread=False, timeout=5)
-            stack.callback(db.close)
-            db.execute('PRAGMA synchronous=FULL')
-            saver = SqliteSaver(db, serde=JsonPlusSerializer(pickle_fallback=False, allowed_msgpack_modules=[]))
             graph = self.graph(saver)
             config = {'configurable': {'thread_id': run}, 'recursion_limit': 40}
             if request is not None:
@@ -278,12 +286,8 @@ class Workflow:
         if not re.fullmatch('[0-9a-f]{32}', run):
             raise DeskError('Run ID must be 32 hexadecimal characters.')
         self.store.bind(run, self.binding)
-        db = sqlite3.connect(self.store.path, check_same_thread=False, timeout=5)
-        try:
-            saver = SqliteSaver(db, serde=JsonPlusSerializer(pickle_fallback=False, allowed_msgpack_modules=[]))
+        with self.checkpoint_saver() as saver:
             snapshot = self.graph(saver).get_state({'configurable': {'thread_id': run}})
             if not snapshot.values:
                 raise DeskError('No durable checkpoint available.')
             return self.result(snapshot.values, snapshot)
-        finally:
-            db.close()

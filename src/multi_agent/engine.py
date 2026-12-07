@@ -27,17 +27,22 @@ def summary_input(reports,customers,covered,requested):
 
 
 class Audit:
-    def __init__(self,corpus,model,root,*,concurrency=3,progress=None):
+    def __init__(self,corpus,model,root,*,concurrency=3,progress=None,artifacts=None,event_sink=None,report_sink=None):
         if type(concurrency)is not int or not 1<=concurrency<=8:raise DeskError('Audit concurrency must be1..8.')
         self.corpus,self.model=corpus,model
-        self.root=Path(root).resolve();self.root.mkdir(parents=True,exist_ok=True)
-        self.artifacts=Artifacts(self.root/'blackboard');self.concurrency=concurrency;self.progress=progress
+        self.root=Path(root).resolve()
+        self.event_sink,self.report_sink=event_sink,report_sink
+        if artifacts is None or event_sink is None or report_sink is None:self.root.mkdir(parents=True,exist_ok=True)
+        self.artifacts=artifacts if artifacts is not None else Artifacts(self.root/'blackboard')
+        self.concurrency=concurrency;self.progress=progress
         self.events=[];self.lock=threading.Lock();self.active=0;self.max_active=0
 
     def event(self,role,event,**data):
         with self.lock:
             row={'sequence':len(self.events)+1,'role':role,'event':event,'elapsed_monotonic':time.monotonic(),**data}
-            self.events.append(row);atomic_write(self.root/'timeline.json',encode(self.events))
+            self.events.append(row)
+            if self.event_sink is not None:self.event_sink(row)
+            else:atomic_write(self.root/'timeline.json',encode(self.events))
         if self.progress:self.progress({'kind':'workflow_progress','message':f'Audit {role}: {event}'})
 
     def _work(self,role,ref,worker):
@@ -65,7 +70,9 @@ class Audit:
         if getattr(self.model,'budget',None)is not None:result.update(self.model.budget.summary())
         else:result.update(provider_requests=0,usage={},reported_cost_usd='0',usage_incomplete=False)
         self.event('orchestrator','completed',status=result['status'],coverage=result['orders_covered'])
-        atomic_write(self.root/'report.json',encode(result));return result
+        if self.report_sink is not None:self.report_sink(result)
+        else:atomic_write(self.root/'report.json',encode(result))
+        return result
 
     def _baseline(self):
         reports=[];history=[];failures=[]

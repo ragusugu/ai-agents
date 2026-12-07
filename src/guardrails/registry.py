@@ -74,11 +74,14 @@ def _forward_state(name):
 
 class ReaderRegistry:
     """Even forged native calls cannot obtain excluded tool authority."""
-    def __init__(self,original,*,question,allowed_workflows=(),principal=None,limits=None,session=None):
+    def __init__(self,original,*,question,allowed_workflows=(),principal=None,limits=None,session=None,budget_in_gateway=False):
         self.original=original;self.question=question;self.allowed=frozenset(allowed_workflows)
         from .limits import Limits
         self.authority=principal or Authority()
-        self.limits=limits or Limits(Path(__file__).resolve().parents[2]/'.desk/security/limits.sqlite3')
+        # Trusted service composition can delegate budgets to its mandatory
+        # authenticated gateway. CLI callers retain the existing local guard.
+        self.budget_in_gateway=budget_in_gateway
+        self.limits=None if budget_in_gateway else (limits or Limits(Path(__file__).resolve().parents[2]/'.desk/security/limits.sqlite3'))
         self.session=session or getattr(original,'turn_id','local-session');self.held=[]
         self.denied_effect=False
         self.read_used=False
@@ -100,7 +103,7 @@ class ReaderRegistry:
         # Resume must reproduce the original Conversation -> Reader ordering.
         return type(self)(factory(self.original),question=self.question,
             allowed_workflows=self.allowed,principal=self.authority,
-            limits=self.limits,session=self.session)
+            limits=self.limits,session=self.session,budget_in_gateway=self.budget_in_gateway)
 
     def __getattr__(self,name):return getattr(self.original,name)
     def configuration(self):
@@ -169,7 +172,7 @@ class ReaderRegistry:
         if SECRET.search(raw):raise DeskError('Credential-like data rejected before provider dispatch.')
         output=kwargs.get('output_tokens',2048)
         upper=(Decimal(len(raw.encode('utf-8'))+2048)*Decimal('5.5')+Decimal(output)*Decimal('22'))/Decimal(1000000)
-        self.held.append(self.limits.reserve(self.authority.user,self.session,str(upper)))
+        if not self.budget_in_gateway:self.held.append(self.limits.reserve(self.authority.user,self.session,str(upper)))
         callback=getattr(self.original,'before_request',None)
         if callback:return callback(messages,**kwargs)
     def record(self,event):

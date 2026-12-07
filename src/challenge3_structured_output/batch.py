@@ -19,6 +19,10 @@ from telemetry import combine_usage, record_usage
 
 
 def provider_target(model):
+    from provider_context import factory
+    bound=factory.get()
+    if bound is not None and hasattr(bound,'provider_target'):
+        return bound.provider_target(model)
     if not model:
         raise DeskError("Set DESK_MODEL or pass --model before planning a batch.")
     if os.environ.get("AWS_ENDPOINT_URL") or os.environ.get("AWS_ENDPOINT_URL_BEDROCK_RUNTIME"):

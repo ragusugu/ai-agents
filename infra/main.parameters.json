@@ -1,0 +1,11 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "location": {"value": "eastus"},
+    "prefix": {"value": "sugandesk"},
+    "dnsLabel": {"value": "sugan-desk-c15"},
+    "ubuntuImageVersion": {"value": "24.04.202612030"},
+    "vmSize": {"value": "Standard_D4as_v5"}
+  }
+}

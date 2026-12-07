@@ -124,6 +124,8 @@ def _validate_context_options(args, *, conversation=False):
 
 @sessioned('ask')
 def cmd_ask(args, *, prepared_retrieval=None):
+    from production.terminal import configured_endpoint,ask as hosted_ask
+    if configured_endpoint(args):return hosted_ask(args)
     _validate_context_options(args)
     if getattr(args, 'mcp_config', None) and not getattr(args, 'agent', False):
         raise DeskError('--mcp-config requires --agent.')
@@ -571,6 +573,8 @@ def handle_command(line, state):
 
 @sessioned('chat')
 def cmd_chat(args):
+    from production.terminal import configured_endpoint,chat as hosted_chat
+    if configured_endpoint(args):return hosted_chat(args)
     _validate_context_options(args, conversation=True)
     try:
         return _cmd_chat_session(args)
@@ -1048,6 +1052,12 @@ def print_accuracy_report(path, report, *, show_results=False, output_dir=None,
 
 @sessioned('structured-output')
 def cmd_structured_output(args):
+    from production.terminal import configured_endpoint,client,print_event
+    if configured_endpoint(args):
+        from production.transfers import execute_args
+        connection=client(args)
+        try:return {'exit_code':0,'mode':'hosted-service','workflow':execute_args(connection,'structured-output',args,on_event=print_event)}
+        finally:connection.close()
     from schemas import SCHEMA_PATH
     from challenge3_structured_output.structured_output import run_workflow
     model, max_tokens = _batch_options(args)
@@ -1130,6 +1140,12 @@ def _positive_count(value):
 
 
 def cmd_ingest(args):
+    from production.terminal import configured_endpoint,client,print_event
+    if configured_endpoint(args):
+        from production.transfers import execute_args
+        connection=client(args)
+        try:return {'exit_code':0,'mode':'hosted-service','ingest':execute_args(connection,'ingest',args,on_event=print_event)}
+        finally:connection.close()
     from naive_rag.local_embeddings import DEFAULT_RAG_DB_DIR, configured_embeddings
     from naive_rag.ingest import ingest_policies
     source = args.source_option or args.source
@@ -1166,6 +1182,8 @@ def build_parser():
     """The CLI and chat suggestions share this command/option definition."""
     parser = argparse.ArgumentParser(prog="desk", description="Desk: Meridian Supply Co. assistant")
     sub = parser.add_subparsers(dest="command")
+    from production.cli import add_parser as add_service_parser
+    add_service_parser(sub)
     from durable_workflows.cli import add_parser as add_refund_parser
     add_refund_parser(sub)
     from multi_agent.conversation import add_parser as add_audit_parser
@@ -1197,6 +1215,10 @@ def build_parser():
     chat.set_defaults(func=cmd_chat)
 
     for target in (ask, chat):
+        route=target.add_mutually_exclusive_group()
+        route.add_argument('--endpoint',help='connect to the authenticated Desk service origin')
+        route.add_argument('--direct',action='store_true',help='explicitly use the existing local Desk runtime')
+        target.add_argument('--client-state',help='private local hosted-client state directory')
         target.add_argument('--harness-config', help='opt in to C10 permissions, hooks and durable sessions')
         target.add_argument('--resume', help='resume an interrupted C10 native session ID (ask only)')
         target.add_argument('--agent', action='store_true', help='opt in to bounded multi-step agent mode')
@@ -1229,6 +1251,9 @@ def build_parser():
     ingest.add_argument("--reset", action="store_true", help="rebuild the entire Desk policy collection from this source")
     ingest.add_argument("--rag-mode", choices=("naive", "advanced"), default="naive", help="policy index mode (default: naive)")
     ingest.set_defaults(func=cmd_ingest)
+    for option,description in (('--endpoint','hosted Desk HTTPS origin'),('--client-state','private terminal state directory')):
+        ingest.add_argument(option,help=description)
+    ingest.add_argument('--direct',action='store_true',help='explicitly use the local index workflow instead of a saved hosted endpoint')
 
     recover = sub.add_parser("rebuild-output", help="recover interrupted local tracking without calling the model")
     recover.set_defaults(func=cmd_rebuild_output)
@@ -1247,6 +1272,9 @@ def build_parser():
     structured.add_argument("--require-reviewed", action="store_true", help="require actual human label review before any model calls")
     structured.add_argument("--summary-only", action="store_true", help="omit sample JSON; print only batch and accuracy summaries")
     structured.set_defaults(func=cmd_structured_output)
+    for option,description in (('--endpoint','hosted Desk HTTPS origin'),('--client-state','private terminal state directory')):
+        structured.add_argument(option,help=description)
+    structured.add_argument('--direct',action='store_true',help='explicitly use the local SDK workflow instead of a saved hosted endpoint')
 
     accuracy = sub.add_parser("accuracy", help="local field report with coverage and label-review provenance; no model calls")
     accuracy.add_argument("--labels", help="label JSON path (default: evaluation/challenge3_labels.draft.json)")
@@ -1279,7 +1307,9 @@ def _dispatch_cli(argv=None, *, raise_errors=False):
     if not getattr(args, "func", None):
         parser.print_help()
         return 0, None
-    if args.command in {"chat", "ingest", "rebuild-output", "harness-approve", "refund", "audit", "eval"}:
+    from production.terminal import configured_endpoint
+    hosted=args.command in {'ask','chat','ingest','structured-output'} and bool(configured_endpoint(args))
+    if hosted or args.command in {"service","chat", "ingest", "rebuild-output", "harness-approve", "refund", "audit", "eval"}:
         # Ingest/recovery are local. Chat resolves its model itself and keeps
         # save/load/reset/ingest provider clients lazy.
         details = nullcontext()

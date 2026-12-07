@@ -1,0 +1,14 @@
+{
+  "subscription": "c13edc96-9b36-40ad-b0f3-6111336ca4bd",
+  "resource_group": "suganeshwaran-hack26",
+  "location": "eastus",
+  "public_host": "sugan-desk-c15.eastus.cloudapp.azure.com",
+  "image": "REQUIRES_BUILT_REVIEWED_IMMUTABLE_DIGEST",
+  "postgres_image": "REQUIRES_REVIEWED_PGVECTOR_DIGEST",
+  "redis_image": "REQUIRES_REVIEWED_REDIS_DIGEST",
+  "caddy_image": "REQUIRES_REVIEWED_CADDY_DIGEST",
+  "state_root": "/srv/sugan-desk/state",
+  "secrets_root": "/srv/sugan-desk/state/secrets",
+  "foundry_endpoint": "https://sugan-desk-ai.services.ai.azure.com/openai/v1",
+  "foundry_deployment": "sugan-kimi-k31"
+}

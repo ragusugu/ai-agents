@@ -47,3 +47,4 @@ psycopg-pool==3.3.3
 redis==8.2.0
 pgvector==0.5.1
 langgraph-checkpoint-postgres==3.2.1
+msal==1.39.0

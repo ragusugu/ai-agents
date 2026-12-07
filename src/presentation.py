@@ -7,16 +7,26 @@ import re
 import sys
 
 from rich import box
-from rich.console import Console, Group
-from rich.live import Live
-from rich.markdown import Markdown
-from rich.panel import Panel
-from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, TaskProgressColumn, TimeElapsedColumn
-from rich.rule import Rule
-from rich.table import Table
-from rich.text import Text
 from rich.theme import Theme
 from telemetry import conversation_turn, current_turn
+
+
+class _LazyRich:
+    """Resolve a renderer only when rendering; plain streaming needs none."""
+    def __init__(self,module,name):self.module,self.name=module,name
+    def resolve(self):
+        from importlib import import_module
+        value=getattr(import_module(self.module),self.name)
+        globals()[self.name]=value
+        return value
+    def __call__(self,*args,**kwargs):return self.resolve()(*args,**kwargs)
+    def __getattr__(self,key):return getattr(self.resolve(),key)
+
+
+for _module,_names in {'console':('Console','Group'),'live':('Live',),'markdown':('Markdown',),'panel':('Panel',),
+    'progress':('Progress','SpinnerColumn','TextColumn','BarColumn','TaskProgressColumn','TimeElapsedColumn'),
+    'rule':('Rule',),'table':('Table',),'text':('Text',)}.items():
+    for _name in _names:globals()[_name]=_LazyRich('rich.'+_module,_name)
 
 THEME = Theme({"desk": "bold #8fd4de", "muted": "#94a3b8", "good": "#92d5ac", "review": "#e8be83"})
 _console = ContextVar("desk_console", default=None)

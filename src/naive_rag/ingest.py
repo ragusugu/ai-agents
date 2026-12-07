@@ -29,12 +29,16 @@ def _intact(source, previous, records, config_id):
 
 
 def ingest_policies(source, *, db_dir=DEFAULT_RAG_DB_DIR, chunk_size=500,
-                    overlap=50, reset=False, embedder=None, progress=None):
+                    overlap=50, reset=False, embedder=None, progress=None,
+                    store=None, source_identity=None):
     started = time.perf_counter()
     def notify(kind, message, **extra):
         if progress is not None:
             progress(dict(kind=kind, message=message, **extra))
     source_dir, db_dir = project_path(source), project_path(db_dir)
+    # A hosted adapter supplies a stable logical source URI, independent of
+    # a worker's temporary upload directory or operating-system path syntax.
+    identity_dir=str(source_identity).rstrip('/') if source_identity is not None else None
     # Read and decode all sources before creating/opening the database.
     notify("loading_sources", f"Reading policies from {source_dir}")
     sources = load_policies(source_dir, progress=progress)
@@ -48,18 +52,19 @@ def ingest_policies(source, *, db_dir=DEFAULT_RAG_DB_DIR, chunk_size=500,
     try:
         with ingest_lock(db_dir):
             notify("checking_index", "Checking index/configuration and source hashes…")
-            store = PolicyStore(db_dir)
+            store = store if store is not None else PolicyStore(db_dir)
             previous, records = store.inspect(config, reset=reset)
             # A file request updates that file only. Folder pruning is confined
             # to previously indexed files whose parent is exactly this folder.
             selected = {policy.name for policy in sources}
             scoped_removed = {name for name, entry in previous.items()
-                if source_dir.is_dir() and Path(entry["source_path"]).parent == source_dir and name not in selected}
+                if source_dir.is_dir() and (entry['source_path'].rsplit('/',1)[0]==identity_dir if identity_dir is not None
+                    else Path(entry["source_path"]).parent==source_dir) and name not in selected}
             files = {name: entry for name, entry in previous.items() if name not in scoped_removed}
             changed = []
             updated = unchanged = embedded = 0
             for policy in sources:
-                policy_path = str(source_dir / policy.name if source_dir.is_dir() else source_dir)
+                policy_path = (identity_dir+'/'+policy.name if source_dir.is_dir() else identity_dir) if identity_dir is not None else str(source_dir/policy.name if source_dir.is_dir() else source_dir)
                 if policy.name in previous and previous[policy.name].get("source_path") != policy_path:
                     raise DeskError(f"Filename collision: {policy.name} is already indexed from another path. "
                                     "Rename the source file or use a separate --db-dir.")

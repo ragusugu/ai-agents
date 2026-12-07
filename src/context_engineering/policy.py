@@ -71,13 +71,15 @@ class ContextRegistry:
     # Notes/search and externally mutable memory reads require fresh evaluation.
     # Repeat limits still apply; remote writes retain server-owned dedup/revisions.
     reuse_cached_results = False
-    def __init__(self, original, *, threshold=12000, directory=None, cache_prompt=False, restore_directory=False):
+    def __init__(self, original, *, threshold=12000, directory=None, cache_prompt=False, restore_directory=False, artifacts=None):
         if type(threshold) is not int or not 4000 <= threshold <= 100000:
             raise DeskError('Context threshold must be 4000..100000 estimated tokens.')
         self.original = original
         self.threshold = threshold
         self.cache_prompt = cache_prompt
-        self.artifacts = Artifacts.restore(directory) if restore_directory else Artifacts(directory or ROOT/'.desk/context'/uuid.uuid4().hex)
+        if artifacts is not None and (directory is not None or restore_directory):
+            raise DeskError('Choose shared artifacts or a local context directory, not both.')
+        self.artifacts = artifacts if artifacts is not None else (Artifacts.restore(directory) if restore_directory else Artifacts(directory or ROOT/'.desk/context'/uuid.uuid4().hex))
         self.catalog = {t['toolSpec']['name']: deepcopy(t) for t in original.configuration()['tools']}
         if set(CONTROL) & self.catalog.keys():
             raise DeskError('Context control names collide with discovered capabilities.')
@@ -152,7 +154,8 @@ class ContextRegistry:
             result = self._result(call, True, data)
         except (ValidationError, ValueError) as exc:
             result = self._result(call, False, {'code': 'invalid_arguments', 'message': str(exc)[:240]})
-        self.record({'event': 'context_result', 'call_id': call['toolUseId'], 'tool': name, 'result': result})
+        self.record({'event': 'context_result', 'call_id': call['toolUseId'], 'tool': name,
+                     'status': result['toolResult']['status'], 'result': result})
         return result
 
     @staticmethod

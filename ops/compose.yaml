@@ -1,0 +1,104 @@
+# Linux VM host networking keeps all app/database listeners on loopback.
+# Code-execution containers are separate: network none, never host networking.
+x-app: &app
+  image: ${DESK_IMAGE:?provide_reviewed_immutable_image_digest}
+  network_mode: host
+  read_only: true
+  restart: unless-stopped
+  user: '10001:10001'
+  tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  extra_hosts: ["${DESK_PUBLIC_HOST:?provide_https_hostname}=127.0.0.1"]
+services:
+  postgres:
+    image: ${DESK_POSTGRES_IMAGE:?provide_pinned_pgvector_digest}
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sugan_admin
+      POSTGRES_DB: sugan_desk
+      POSTGRES_PASSWORD_FILE: /run/secrets/password
+    command: [postgres, -c, listen_addresses=127.0.0.1]
+    volumes:
+      - ${DESK_STATE_ROOT:?absolute_durable_state_root}/postgres:/var/lib/postgresql/data
+      - ${DESK_SECRETS_ROOT:?protected_secret_directory}/postgres-password:/run/secrets/password:ro
+  redis:
+    image: ${DESK_REDIS_IMAGE:?provide_pinned_redis_digest}
+    network_mode: host
+    restart: unless-stopped
+    command: [redis-server, /run/secrets/redis.conf]
+    volumes:
+      - ${DESK_STATE_ROOT}/redis:/data
+      - ${DESK_SECRETS_ROOT}/redis.conf:/run/secrets/redis.conf:ro
+  api1:
+    <<: *app
+    command: [api, --port, '8870']
+    volumes:
+      - ${DESK_SECRETS_ROOT}/api.env:/run/secrets/service.env:ro
+      - ${DESK_SECRETS_ROOT}/internal-signing.pem:/run/secrets/internal-signing.pem:ro
+      - ${DESK_SECRETS_ROOT}/internal-public.pem:/run/secrets/internal-public.pem:ro
+      - ${DESK_STATE_ROOT}/api1:/var/lib/desk
+  api2:
+    <<: *app
+    command: [api, --port, '8876']
+    volumes:
+      - ${DESK_SECRETS_ROOT}/api.env:/run/secrets/service.env:ro
+      - ${DESK_SECRETS_ROOT}/internal-signing.pem:/run/secrets/internal-signing.pem:ro
+      - ${DESK_SECRETS_ROOT}/internal-public.pem:/run/secrets/internal-public.pem:ro
+      - ${DESK_STATE_ROOT}/api2:/var/lib/desk
+  gateway:
+    <<: *app
+    user: '10002:10002'
+    command: [gateway, --port, '8871']
+    volumes:
+      - ${DESK_SECRETS_ROOT}/gateway.env:/run/secrets/service.env:ro
+      - ${DESK_SECRETS_ROOT}/internal-public.pem:/run/secrets/internal-public.pem:ro
+      - ${DESK_STATE_ROOT}/gateway:/var/lib/desk
+  mcp1:
+    <<: *app
+    command: [mcp, --port, '8872']
+    volumes:
+      - ${DESK_SECRETS_ROOT}/mcp.env:/run/secrets/service.env:ro
+      - ${DESK_SECRETS_ROOT}/internal-public.pem:/run/secrets/internal-public.pem:ro
+  mcp2:
+    <<: *app
+    command: [mcp, --port, '8873']
+    volumes:
+      - ${DESK_SECRETS_ROOT}/mcp.env:/run/secrets/service.env:ro
+      - ${DESK_SECRETS_ROOT}/internal-public.pem:/run/secrets/internal-public.pem:ro
+  balancer:
+    <<: *app
+    command: [balancer, --port, '8874', --targets, 'http://127.0.0.1:8872/mcp', 'http://127.0.0.1:8873/mcp']
+  worker1:
+    <<: *app
+    command: [worker]
+    group_add: ["${DESK_DOCKER_GID:?actual_docker_socket_group_required}"]
+    volumes:
+      - ${DESK_SECRETS_ROOT}/worker1.env:/run/secrets/service.env:ro
+      - ${DESK_SECRETS_ROOT}/internal-signing.pem:/run/secrets/internal-signing.pem:ro
+      - ${DESK_SECRETS_ROOT}/internal-public.pem:/run/secrets/internal-public.pem:ro
+      - ${DESK_SECRETS_ROOT}/mcp-review.json:/run/secrets/mcp-review.json:ro
+      - ${DESK_STATE_ROOT}/worker1:${DESK_STATE_ROOT}/worker1
+      - /var/run/docker.sock:/var/run/docker.sock
+  worker2:
+    <<: *app
+    command: [worker]
+    group_add: ["${DESK_DOCKER_GID:?actual_docker_socket_group_required}"]
+    volumes:
+      - ${DESK_SECRETS_ROOT}/worker2.env:/run/secrets/service.env:ro
+      - ${DESK_SECRETS_ROOT}/internal-signing.pem:/run/secrets/internal-signing.pem:ro
+      - ${DESK_SECRETS_ROOT}/internal-public.pem:/run/secrets/internal-public.pem:ro
+      - ${DESK_SECRETS_ROOT}/mcp-review.json:/run/secrets/mcp-review.json:ro
+      - ${DESK_STATE_ROOT}/worker2:${DESK_STATE_ROOT}/worker2
+      - /var/run/docker.sock:/var/run/docker.sock
+  edge:
+    image: ${DESK_CADDY_IMAGE:?provide_pinned_caddy_digest}
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      DESK_PUBLIC_HOST: ${DESK_PUBLIC_HOST}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${DESK_STATE_ROOT}/caddy:/data
+      - ${DESK_STATE_ROOT}/caddy-config:/config

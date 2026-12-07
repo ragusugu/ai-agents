@@ -23,6 +23,12 @@ class Principal(Authority):
         if scope not in self.scopes:raise AccessError('Required permission is missing.')
     @property
     def key(self):return hashlib.sha256((self.tenant+'|'+self.user).encode()).hexdigest()
+    @property
+    def authority_key(self):
+        import json
+        value={'tenant':self.tenant,'user':self.user,'customer':self.customer,'scopes':sorted(self.scopes),
+            'refund_account':self.refund_account,'recipients':sorted(self.recipients),'domains':sorted(self.domains)}
+        return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(',',':')).encode()).hexdigest()
 
 current=ContextVar('desk_authenticated_principal',default=None)
 @contextmanager
@@ -47,20 +53,25 @@ class Authenticator:
             self.jwks=jwt.PyJWKClient(jwks_url,cache_keys=True,lifespan=300)
         else:self.jwks=None
         if not self.jwks and not(allow_local and local_key and len(local_key)>=32):raise DeskError('Production requires a configured verified identity provider.')
-    def verify(self,bearer,tenant=None):
+    def verify_identity(self,bearer):
         try:
             if not isinstance(bearer,str) or not bearer.startswith('Bearer '):raise ValueError()
             token=bearer[7:]
             key=self.jwks.get_signing_key_from_jwt(token).key if self.jwks else self.local_key
             claims=jwt.decode(token,key,algorithms=['RS256'] if self.jwks else ['HS256'],issuer=self.issuer,audience=self.audience,
                               options={'require':['exp','iat','iss','aud','sub']},leeway=5)
+            if self.jwks and 'Desk.Access' not in str(claims.get('scp','')).split():raise ValueError()
             subject=claims.get('oid') or claims['sub']
             if not isinstance(subject,str) or not subject or len(subject)>200:raise ValueError()
             identity=hashlib.sha256((self.issuer+'|'+subject).encode()).hexdigest()
-            member=self.store.membership(identity,tenant)
-            return Principal(user=identity,tenant=str(member['tenant_id']),customer=member.get('customer'),refund_account=member.get('refund_account'),
-                recipients=tuple(member.get('recipients') or []),domains=tuple(member.get('domains') or []),scopes=frozenset(member['scopes']),issuer=self.issuer,subject=subject)
+            return identity,subject
         except (jwt.PyJWTError,ValueError,KeyError,TypeError) as exc:raise AccessError('Invalid identity or tenant membership.',401) from exc
+
+    def verify(self,bearer,tenant=None):
+        identity,subject=self.verify_identity(bearer)
+        member=self.store.membership(identity,tenant)
+        return Principal(user=identity,tenant=str(member['tenant_id']),customer=member.get('customer'),refund_account=member.get('refund_account'),
+            recipients=tuple(member.get('recipients') or []),domains=tuple(member.get('domains') or []),scopes=frozenset(member['scopes']),issuer=self.issuer,subject=subject)
 
 def service_token(principal,key_file,audience,scope,*,seconds=120):
     """Only API/worker signer capabilities create delegated service assertions."""

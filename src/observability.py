@@ -8,7 +8,7 @@ from opentelemetry import trace,propagate
 from opentelemetry.trace import Status,StatusCode,SpanKind
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.resources import Resource
-from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor,BatchSpanProcessor
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from trace_backend import TraceBackend
 
@@ -105,8 +105,32 @@ class Client:
 def instrument_client(client):return client if isinstance(client,Client)else Client(client)
 
 
+def trace_headers():
+    """Propagate correlation only; never baggage or identity claims."""
+    carrier={};propagate.inject(carrier)
+    return {k:v for k,v in carrier.items() if k=='traceparent'}
+
+
+def remote_context(headers):
+    value=headers.get('traceparent','')
+    return propagate.extract({'traceparent':value})
+
+
+def monitored_route(route):
+    """Trace endpoint admission without buffering an SSE response body."""
+    original=route.endpoint
+    @wraps(original)
+    async def endpoint(request):
+        with span('desk.http',{'desk.operation.name':original.__name__},context=remote_context(request.headers),kind=SpanKind.SERVER):
+            return await original(request)
+    # Rebuild through Starlette's public constructor so its ASGI adapter wraps
+    # the monitored endpoint; changing endpoint alone would not update app.
+    from starlette.routing import Route
+    return Route(route.path,endpoint,methods=route.methods,name=route.name,include_in_schema=route.include_in_schema)
+
+
 class Session:
-    def __init__(self,root):self.requested_root=root
+    def __init__(self,root,*,batch=False,render=True):self.requested_root=root;self.batch=batch;self.render=render
     def __enter__(self):
         global _provider,_backend,_users
         with _lock:
@@ -115,7 +139,9 @@ class Session:
                 self.backend.__enter__()
                 try:
                     self.provider=TracerProvider(resource=Resource.create({'service.name':'desk','service.version':'ch13'}))
-                    self.provider.add_span_processor(SimpleSpanProcessor(OTLPSpanExporter(endpoint=self.backend.endpoint,timeout=5)))
+                    exporter=OTLPSpanExporter(endpoint=self.backend.endpoint,timeout=5)
+                    processor=BatchSpanProcessor(exporter,max_queue_size=8192,max_export_batch_size=256,schedule_delay_millis=200) if self.batch else SimpleSpanProcessor(exporter)
+                    self.provider.add_span_processor(processor)
                     _provider=self.provider;_backend=self.backend
                 except BaseException:
                     self.backend.__exit__(None,None,None)
@@ -128,11 +154,11 @@ class Session:
         with _lock:
             _users-=1;last=_users==0
             if last:_provider=None;_backend=None
-        self.provider.force_flush()
+        if last or self.render:self.provider.force_flush()
         if last:
             try:self.provider.shutdown()
             finally:self.backend.__exit__(*args)
-        else:self.backend.render()
+        elif self.render:self.backend.render()
 
 
 def sessioned(operation):
@@ -142,7 +168,8 @@ def sessioned(operation):
         def wrapper(*args,**kwargs):
             from pathlib import Path
             import uuid
-            root=Path(__file__).resolve().parents[1]/'.desk/traces'/uuid.uuid4().hex
+            import os
+            root=Path(os.environ.get('DESK_TRACE_ROOT') or Path(__file__).resolve().parents[1]/'.desk/traces')/uuid.uuid4().hex
             with Session(root),span('desk.operation',{'desk.operation.name':operation}):
                 return fn(*args,**kwargs)
         return wrapper

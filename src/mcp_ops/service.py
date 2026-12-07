@@ -1,5 +1,5 @@
 """Server-owned Meridian operations. No model clients or inference."""
-from contextvars import ContextVar
+from mcp_client.request_context import REQUEST_SNAPSHOT,REQUEST_DEADLINE
 import hashlib
 import json
 from pathlib import Path
@@ -15,8 +15,6 @@ from model import DeskError
 
 DEFINITIONS = {**DEFINITIONS, **EXTRA}
 META_KEY = 'desk/evidence-v1'
-REQUEST_SNAPSHOT = ContextVar('meridian_request_snapshot', default=None)
-REQUEST_DEADLINE = ContextVar('meridian_request_deadline', default=None)
 
 WORKFLOW = '''You are helping with a Meridian customer request. Use the discovered tools
 to enumerate every matching order page and inspect each relevant order and item.

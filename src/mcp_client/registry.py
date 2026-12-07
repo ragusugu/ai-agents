@@ -52,8 +52,9 @@ def _defaults(value, schema, root):
 
 
 class MCPRegistry:
-    def __init__(self, connections, *, log_path=None, clock=time.monotonic):
+    def __init__(self, connections, *, log_path=None, clock=time.monotonic, event_sink=None):
         self.connections = connections
+        self.event_sink = event_sink
         self.clock = clock
         self.run_started_at = connections.started_at if connections.startup_pending else clock()
         connections.startup_pending = False
@@ -124,6 +125,10 @@ class MCPRegistry:
                 raw = json.dumps(value[key], ensure_ascii=False, allow_nan=False).encode()
                 value[key] = {'sha256': hashlib.sha256(raw).hexdigest(), 'bytes': len(raw)}
         try:
+            if self.event_sink is not None:
+                self.event_sink(value)
+                self.records.append(value)
+                return
             self.log_path.parent.mkdir(parents=True, exist_ok=True)
             with self.log_path.open('a', encoding='utf-8', newline='\n') as stream:
                 stream.write(json.dumps(value, ensure_ascii=False, allow_nan=False)+'\n')
@@ -238,7 +243,8 @@ class MCPRegistry:
                   'status': 'success' if envelope['ok'] else 'error', 'content': [{'json': envelope}]}}
         if fatal:
             result['_fatal'] = fatal
-        self.record({'event': 'result', 'call_id': call['toolUseId'], 'tool': name, 'result': result})
+        self.record({'event': 'result', 'call_id': call['toolUseId'], 'tool': name,
+                     'status': result['toolResult']['status'], 'result': result})
         return result
 
     def observe(self, call, result):

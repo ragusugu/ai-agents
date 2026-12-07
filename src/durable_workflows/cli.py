@@ -4,9 +4,6 @@ from pathlib import Path
 import uuid
 from model import DeskError
 from observability import sessioned
-from .store import Store
-from .adapters import Business, ScriptedJudge, BedrockJudge
-from .engine import Workflow
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -32,6 +29,7 @@ def add_parser(sub):
 
 @sessioned('refund')
 def command(args):
+    from .store import Store
     run = args.run or (uuid.uuid4().hex if args.operation=='start' else None)
     if not run:
         raise DeskError('--run is required.')
@@ -39,6 +37,8 @@ def command(args):
     if args.operation=='timeline':
         result = {'run':run,'timeline':store.timeline(run)}
     else:
+        from .adapters import Business, ScriptedJudge, BedrockJudge
+        from .engine import Workflow
         business = Business(args.fixture)
         if args.scripted and not args.fixture:
             raise DeskError('--scripted requires an explicit isolated fixture.')
