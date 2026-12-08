@@ -1,11 +1,15 @@
 """Actual scoped HTTP dashboards, priced reports and unreviewed eval staging."""
 from dataclasses import replace
+from contextlib import redirect_stdout
 from decimal import Decimal
 import hashlib
+import io
+import json
 import os
 from pathlib import Path
 import sys
 import time
+import tempfile
 import unittest
 import uuid
 from unittest.mock import patch
@@ -17,7 +21,10 @@ ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'src'))
 from identity import Principal
 from production.api import create_app
 from production.bootstrap import read_env
+from production.client import Client
 from production.store import Store
+from production.terminal import conversation_job
+from model import DeskError
 from service_configuration import Settings
 from service_support import HTTPServer
 
@@ -80,6 +87,28 @@ class OperationsService(unittest.TestCase):
         self.assertEqual({c['source'] for c in cases},{'user_feedback','sampled_execution_contract'})
         self.assertTrue(all(c['expected'] is None and c['reviewed'] is False for c in cases))
         self.assertEqual(self.get('/v1/eval-candidates',1).json()['cases'],[])
+
+    def test_conversation_reports_and_feedback_use_real_scoped_api(self):
+        with tempfile.TemporaryDirectory() as directory:
+            client=Client(self.server.url,directory=directory,http=self.client)
+            client.set_local_token(self.tokens[0],time.time()+300)
+            def invoke(command):
+                with redirect_stdout(io.StringIO()) as output:
+                    conversation_job(client,command)
+                return output.getvalue()
+            self.assertEqual(json.loads(invoke('--metrics'))['jobs']['completed'],1)
+            cost=json.loads(invoke('--costs'))['priced_usage'][0]
+            self.assertEqual(Decimal(cost['reported_usd']),Decimal('.01234567'))
+            self.assertIn('Feedback saved',invoke(f'--feedback {self.job} pass Checked against source.'))
+            candidates=json.loads(invoke('--eval-candidates'))['cases']
+            self.assertTrue(any(row.get('feedback',{}).get('reason')=='Checked against source.'
+                and row['reviewed'] is False for row in candidates))
+            with self.assertRaisesRegex(DeskError,'both START and END'):
+                invoke('--metrics 2026-12-01T00:00:00Z')
+            client.set_local_token(self.tokens[1],time.time()+300)
+            self.assertEqual(json.loads(invoke('--costs'))['priced_usage'],[])
+            with self.assertRaises(DeskError):
+                invoke(f'--feedback {self.job} pass Wrong tenant.')
 
 
 if __name__=='__main__':unittest.main()

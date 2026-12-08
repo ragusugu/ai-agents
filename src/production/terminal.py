@@ -156,11 +156,35 @@ def load(connection,name):
     return actual
 
 
+REPORTS={'--metrics':'metrics','--costs':'costs','--eval-candidates':'eval-candidates'}
+CHAT_JOB_HELP='Jobs: /chat --job JOB, --follow JOB, --reconnect, or --decision JOB REQUEST approve|reject|edit [AMOUNT].'
+CHAT_REPORT_HELP='Reports: /chat --metrics, --costs, or --eval-candidates [START END]. Feedback: /chat --feedback JOB pass|fail REASON.'
+
+
+def conversation_report(connection,operation,arguments):
+    if len(arguments) not in {0,2}:
+        raise DeskError('Provide both START and END as ISO 8601 timestamps with offsets, or use the last 24 hours.')
+    params=dict(zip(('start','end'),arguments))
+    report=connection.request('GET','/v1/'+REPORTS[operation],params=params)
+    print(json.dumps(report,ensure_ascii=True,indent=2))
+
+
 def conversation_job(connection,text):
-    """Handle explicit human job commands without passing them to the model."""
+    """Run explicit signed-in actions through the Desk API."""
     words=text.split()
     operation=words[0]
+    if operation in REPORTS:
+        return conversation_report(connection,operation,words[1:])
     try:
+        if operation=='--feedback':
+            fields=text.split(maxsplit=3)
+            if len(fields)!=4 or fields[2] not in {'pass','fail'}:
+                raise DeskError('Use /chat --feedback JOB pass|fail REASON.')
+            job=str(uuid.UUID(fields[1]))
+            result=connection.request('POST','/v1/jobs/'+job+'/feedback',
+                json={'passed':fields[2]=='pass','reason':fields[3]})
+            print('Feedback saved for evaluation review · '+result['id'])
+            return
         if operation in {'--job','--follow'} and len(words)==2:
             job=str(uuid.UUID(words[1]))
             current=connection.job(job)
@@ -196,7 +220,7 @@ def conversation_job(connection,text):
             raise DeskError('There is no interrupted request in this conversation.')
     except ValueError as exc:
         raise DeskError('Expected a server-issued job UUID.') from exc
-    raise DeskError('Use /chat --job JOB, --follow JOB, --reconnect, or --decision JOB REQUEST approve|reject|edit [AMOUNT].')
+    raise DeskError(CHAT_JOB_HELP+' '+CHAT_REPORT_HELP)
 
 
 def ask(args):
@@ -245,7 +269,9 @@ def chat(args):
                     if command in {'ask','chat'}:
                         if not arg:
                             if command=='chat':
-                                print('Continue with your next message. Jobs: /chat --job JOB, --follow JOB, --reconnect, or --decision JOB REQUEST approve|reject|edit [AMOUNT].')
+                                print('Continue with your next message.')
+                                print(CHAT_JOB_HELP)
+                                print(CHAT_REPORT_HELP)
                                 continue
                             raise DeskError('/ask needs a question.')
                         if command=='chat' and arg.startswith('--'):
